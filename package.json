@@ -1,0 +1,9 @@
+{
+  "name": "media2map",
+  "version": "0.3.0",
+  "description": "DJI skrydžiai ir nuotraukos interaktyviame žemėlapyje — lokalus Node.js servisas (zero dependencies)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  }
+}

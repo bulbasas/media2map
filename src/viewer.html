@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media2Map</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z' fill='%233b82f6'/%3E%3Ccircle cx='12' cy='9' r='2.6' fill='%230b0e14'/%3E%3C/svg%3E">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glightbox/dist/css/glightbox.min.css">
+<script src="https://cdn.jsdelivr.net/npm/glightbox/dist/js/glightbox.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mapbox/togeojson@0.16.0/togeojson.js"></script>
+<link rel="stylesheet" href="https://ppete2.github.io/Leaflet.PolylineMeasure/Leaflet.PolylineMeasure.css">
+<script src="https://ppete2.github.io/Leaflet.PolylineMeasure/Leaflet.PolylineMeasure.js"></script>
+<!-- YouTube IFrame API (loaded async, calls onYouTubeIframeAPIReady when ready) -->
+<script src="https://www.youtube.com/iframe_api"></script>
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: #0d0d0d; font-family: system-ui, sans-serif; }
+#map { width: 100%; height: 100vh; }
+
+/* ── photo markers ───────────────────────────────────────────────────────────── */
+:root { --pm-base: 1; --pm-hover: 2.2; }
+.pm-wrap { position:relative; width:60px; height:60px; cursor:pointer;
+  transition:transform .2s ease; transform-origin:50% 100%;
+  transform:scale(var(--pm-base)); }
+.pm-wrap:hover { transform:scale(var(--pm-hover)); z-index:9999 !important; }
+.pm-inner { width:60px; height:60px; border-radius:6px; border:2.5px solid #fff;
+  box-shadow:0 2px 10px rgba(0,0,0,.55); overflow:hidden; background:#222; }
+.pm-inner img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.pm-pin { position:absolute; bottom:-7px; left:50%; transform:translateX(-50%);
+  width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent;
+  border-top:8px solid #fff; filter:drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+
+/* ── drone moving marker ─────────────────────────────────────────────────────── */
+.drone-dot { width:15px; height:15px; border-radius:50%; background:#ff2222;
+  border:2.5px solid #fff; box-shadow:0 0 0 0 rgba(255,34,34,.7);
+  animation:drone-pulse 1.4s ease-out infinite; }
+@keyframes drone-pulse {
+  0%   { box-shadow:0 0 0 0 rgba(255,34,34,.7); }
+  70%  { box-shadow:0 0 0 10px rgba(255,34,34,0); }
+  100% { box-shadow:0 0 0 0 rgba(255,34,34,0); }
+}
+
+/* ── route start/end dots ────────────────────────────────────────────────────── */
+.route-dot { width:14px; height:14px; border-radius:50%;
+  border:2.5px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.5); }
+
+/* ── KML markers ─────────────────────────────────────────────────────────────── */
+.kml-pt { display:flex; align-items:center; gap:4px; cursor:pointer; }
+.kml-pt-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0;
+  background:#ffe066; border:1.5px solid rgba(0,0,0,.6); box-shadow:0 1px 3px rgba(0,0,0,.4); }
+.kml-pt-label { font-size:12px; font-weight:800; color:#ffe066; line-height:1;
+  text-shadow:-1px -1px 2px #000,1px -1px 2px #000,-1px 1px 2px #000,1px 1px 2px #000;
+  white-space:nowrap; pointer-events:none; letter-spacing:.02em; }
+.kml-popup { font-size:12px; border-collapse:collapse; }
+.kml-popup td { padding:2px 6px; vertical-align:top; }
+.kml-popup td:first-child { color:#888; white-space:nowrap; }
+
+/* ── layers panel ────────────────────────────────────────────────────────────── */
+#layers-panel { position:absolute; top:16px; right:16px; z-index:1000;
+  background:rgba(12,12,12,.88); backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.11); border-radius:11px;
+  color:#ddd; font-size:13px; min-width:210px; overflow:hidden; user-select:none; }
+.lp-section { padding:10px 14px; }
+.lp-section+.lp-section { border-top:1px solid rgba(255,255,255,.08); }
+.lp-title { font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#666; margin-bottom:8px; }
+.lp-row { display:flex; align-items:center; gap:9px; padding:3px 0;
+  cursor:pointer; border-radius:4px; transition:opacity .15s; }
+.lp-row:hover { opacity:.8; }
+.lp-row.off { opacity:.35; }
+.lp-row input[type=radio],.lp-row input[type=checkbox] { accent-color:#4ea4f5; cursor:pointer; margin:0; }
+.lp-swatch { width:22px; height:4px; border-radius:2px; flex-shrink:0; }
+.lp-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0;
+  background:#ffe066; border:1.5px solid rgba(0,0,0,.5); }
+.lp-row label { cursor:pointer; }
+
+/* ── YouTube floating panel ──────────────────────────────────────────────────── */
+#vpanel {
+  position: fixed; bottom: 20px; right: 20px;
+  width: 540px; height: 360px;
+  background: #111; z-index: 2000;
+  display: none; flex-direction: column;
+  box-shadow: 0 8px 40px rgba(0,0,0,.85);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px; overflow: hidden;
+  min-width: 280px; min-height: 200px;
+}
+#vpanel.open { display: flex; }
+
+#vpanel-header { display:flex; align-items:center; gap:8px; padding:10px 14px;
+  background:#1a1a1a; border-bottom:1px solid #2a2a2a; flex-shrink:0;
+  cursor:move; user-select:none; }
+#vpanel-title { flex:1; color:#ddd; font-size:13px; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }
+#vpanel-time { font-size:12px; color:#888; font-variant-numeric:tabular-nums;
+  font-family:monospace; white-space:nowrap; }
+#vpanel-newtab { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15);
+  color:#bbb; border-radius:6px; padding:5px 9px; font-size:12px; cursor:pointer;
+  white-space:nowrap; transition:background .15s; text-decoration:none; }
+#vpanel-newtab:hover { background:rgba(255,255,255,.16); color:#fff; }
+#vpanel-close { background:none; border:none; color:#888; font-size:22px; line-height:1;
+  cursor:pointer; padding:2px 6px; border-radius:4px; transition:color .15s; }
+#vpanel-close:hover { color:#fff; }
+
+#yt-wrap { position:relative; width:100%; background:#000; flex:1; min-height:0; overflow:hidden; }
+#yt-wrap::before { content:''; display:none; }
+#yt-player { position:absolute; inset:0; width:100%; height:100%; }
+
+#yt-nourl { display:none; position:absolute; inset:0;
+  align-items:center; justify-content:center; flex-direction:column; gap:10px;
+  background:#0a0a0a; color:#666; font-size:14px; text-align:center; padding:20px; }
+#yt-nourl.show { display:flex; }
+#yt-nourl code { background:#222; padding:2px 6px; border-radius:4px;
+  font-size:12px; color:#aaa; }
+
+#vpanel-click-hint {
+  position:absolute; bottom:0; left:0; right:0;
+  padding:7px 12px; font-size:11px; color:rgba(255,255,255,.45);
+  background:linear-gradient(transparent, rgba(0,0,0,.55));
+  pointer-events:none; text-align:center; z-index:5;
+}
+
+/* ── share button ────────────────────────────────────────────────────────────── */
+#btn-share {
+  width:100%; display:flex; align-items:center; justify-content:center; gap:7px;
+  padding:8px 12px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1);
+  border-radius:7px; color:#aaa; font-size:12px; cursor:pointer;
+  transition:background .15s, color .15s;
+}
+#btn-share:hover { background:rgba(255,255,255,.12); color:#fff; }
+#btn-share.copied { background:rgba(46,204,113,.15); border-color:rgba(46,204,113,.4); color:#2ecc71; }
+
+/* ── fullscreen video panel ─────────────────────────────────────────────────── */
+#vpanel-fs { background:none; border:none; color:#888; font-size:19px; line-height:1;
+  cursor:pointer; padding:2px 7px; border-radius:4px; transition:color .15s; }
+#vpanel-fs:hover { color:#fff; }
+#vpanel.fullscreen {
+  width:100vw !important; height:100vh !important;
+  top:0 !important; left:0 !important; right:auto !important; bottom:auto !important;
+  border-radius:0 !important;
+}
+#vpanel.fullscreen #vpanel-click-hint { display:none; }
+#vpanel.fullscreen .mini-resize-handle-br { display:none; }
+
+/* ── mini-map overlay ───────────────────────────────────────────────────────── */
+#mini-map-wrap { position:absolute; bottom:14px; right:14px; z-index:10;
+  width:260px; height:185px; border-radius:10px; overflow:hidden; display:none;
+  border:2px solid rgba(255,255,255,.18); box-shadow:0 4px 24px rgba(0,0,0,.85); }
+#mini-map { width:100%; height:100%; }
+#vpanel.fullscreen #mini-map-wrap { display:block; width:30vw; height:calc(30vw * 0.65); bottom:6vh; }
+.mini-drone { position:relative; width:24px; height:24px; }
+.mini-drone-dot { position:absolute; top:50%; left:50%; width:12px; height:12px;
+  border-radius:50%; background:#ff2222; border:2.5px solid #fff;
+  transform:translate(-50%,-50%); box-shadow:0 0 6px rgba(255,34,34,.7); }
+.mini-drone-arrow { position:absolute; top:-2px; left:50%; transform:translateX(-50%);
+  width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent;
+  border-bottom:8px solid rgba(255,80,80,.9); }
+/* ── mini-map zoom controls ─────────────────────────────────────────────────── */
+#mini-map .leaflet-control-zoom { border:none; box-shadow:0 2px 8px rgba(0,0,0,.6); }
+#mini-map .leaflet-control-zoom a { background:#1e1e1e; color:#ccc; border-color:#3a3a3a; width:24px; height:24px; line-height:24px; font-size:15px; }
+#mini-map .leaflet-control-zoom a:hover { background:#333; color:#fff; }
+/* ── photo lightbox mini-map overlay ────────────────────────────────────────── */
+#lb-mini-map-wrap { position:fixed; bottom:6vh; right:14px; z-index:1000000;
+  width:28vw; height:calc(28vw * 0.65); border-radius:10px; overflow:hidden; display:none;
+  border:2px solid rgba(255,255,255,.18); box-shadow:0 4px 24px rgba(0,0,0,.85); }
+#lb-mini-map { width:100%; height:100%; }
+#lb-mini-map .leaflet-control-zoom { border:none; box-shadow:0 2px 8px rgba(0,0,0,.6); }
+/* ── yaw offset control ─────────────────────────────────────────────────────── */
+.yaw-ctrl { display:flex; align-items:center; }
+.yaw-ctrl a { display:flex; align-items:center; justify-content:center;
+  width:26px; height:26px; color:#333; font-size:12px; font-weight:700;
+  text-decoration:none; background:#fff; }
+.yaw-ctrl a:hover { background:#f4f4f4; }
+.yaw-ctrl span { font-size:11px; color:#333; padding:0 3px; min-width:34px;
+  text-align:center; font-family:monospace; background:#fff;
+  border-left:1px solid #ccc; border-right:1px solid #ccc; }
+
+/* ── mini-map resize handle ─────────────────────────────────────────────────── */
+.mini-resize-handle {
+  position:absolute; top:0; left:0; width:22px; height:22px; z-index:900;
+  cursor:nwse-resize;
+  background:linear-gradient(315deg, transparent 40%, rgba(255,255,255,0.35) 40%, rgba(255,255,255,0.35) 55%, transparent 55%,
+    transparent 65%, rgba(255,255,255,0.25) 65%, rgba(255,255,255,0.25) 80%, transparent 80%);
+  border-top-left-radius:8px;
+}
+.mini-resize-handle-br {
+  top:auto; left:auto; bottom:0; right:0;
+  border-top-left-radius:0; border-bottom-right-radius:8px;
+  background:linear-gradient(135deg, transparent 40%, rgba(255,255,255,0.35) 40%, rgba(255,255,255,0.35) 55%, transparent 55%,
+    transparent 65%, rgba(255,255,255,0.25) 65%, rgba(255,255,255,0.25) 80%, transparent 80%);
+}
+#lb-mini-map .leaflet-control-zoom a { background:#1e1e1e; color:#ccc; border-color:#3a3a3a; width:24px; height:24px; line-height:24px; font-size:15px; }
+#lb-mini-map .leaflet-control-zoom a:hover { background:#333; color:#fff; }
+
+/* ── branding + loading ─────────────────────────────────────────────────────── */
+#brand-pill { position:absolute; bottom:14px; left:14px; z-index:1000; display:flex; align-items:center; gap:8px;
+  background:rgba(12,12,12,.85); backdrop-filter:blur(8px); border:1px solid rgba(255,255,255,.12);
+  border-radius:9px; padding:7px 12px; color:#ddd; font-size:13px; font-weight:700; text-decoration:none; }
+#brand-pill:hover { background:rgba(28,28,28,.92); color:#fff; }
+#brand-pill .g { background:linear-gradient(90deg,#3b82f6,#06b6d4); -webkit-background-clip:text; background-clip:text; color:transparent; }
+#loading { position:fixed; inset:0; background:#0d0d0d; display:flex; flex-direction:column; gap:16px;
+  align-items:center; justify-content:center; z-index:5000; transition:opacity .35s; color:#666; font-size:14px; }
+#loading.gone { opacity:0; pointer-events:none; }
+.spin { width:42px; height:42px; border:3px solid #232b3b; border-top-color:#3b82f6; border-radius:50%; animation:sp 1s linear infinite; }
+@keyframes sp { to { transform:rotate(360deg); } }
+#err-box { position:fixed; inset:0; display:none; flex-direction:column; gap:18px; align-items:center;
+  justify-content:center; background:#0d0d0d; color:#e6eaf2; z-index:6000; text-align:center; padding:2rem; }
+#err-box p { color:#f1948a; font-size:17px; max-width:480px; }
+#err-box a { background:linear-gradient(90deg,#3b82f6,#06b6d4); color:#fff; border-radius:9px;
+  padding:11px 22px; font-weight:600; text-decoration:none; font-size:14px; }
+.lp-lang { display:flex; gap:0; border:1px solid rgba(255,255,255,.12); border-radius:7px; overflow:hidden; margin-top:9px; }
+.lp-lang button { flex:1; background:none; border:0; color:#888; padding:5px 0; font-size:11px; font-weight:700; cursor:pointer; }
+.lp-lang button.on { background:rgba(255,255,255,.1); color:#fff; }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<a id="brand-pill" href="index.html" title="Media2Map">
+  <svg width="16" height="16" viewBox="0 0 24 24"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+    <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="url(#lg)"/>
+    <circle cx="12" cy="9" r="2.6" fill="#0d0d0d"/></svg>
+  Media<span class="g">2</span>Map
+</a>
+
+<div id="loading"><div class="spin"></div><span id="loading-txt"></span></div>
+<div id="err-box"><p id="err-msg"></p><a href="index.html">Media2Map</a></div>
+
+<!-- layers panel -->
+<div id="layers-panel">
+  <div class="lp-section" id="lp-title-sec" style="display:none">
+    <div id="lp-map-title" style="font-weight:700;font-size:13.5px;line-height:1.35"></div>
+  </div>
+  <div class="lp-section">
+    <div class="lp-title" id="t-base">Pagrindas</div>
+    <div class="lp-row"><input type="radio" name="basemap" id="rb-osm"><label for="rb-osm">OpenStreetMap</label></div>
+    <div class="lp-row"><input type="radio" name="basemap" id="rb-orto" checked><label for="rb-orto">Ortofoto (maps.lt)</label></div>
+  </div>
+  <div class="lp-section">
+    <div class="lp-title" id="t-layers">Sluoksniai</div>
+    <div class="lp-row" id="lp-photos">
+      <input type="checkbox" id="cb-photos" checked>
+      <label for="cb-photos">Nuotraukos</label>
+    </div>
+    <!-- video group row -->
+    <div class="lp-row" id="lp-video-group">
+      <input type="checkbox" id="cb-videos" checked>
+      <label for="cb-videos" style="flex:1" id="t-videos">Video medžiaga</label>
+      <span id="lp-video-toggle" style="font-size:11px;color:#555;cursor:pointer;padding:0 4px" title="Rodyti sąrašą">▾</span>
+    </div>
+    <div id="lp-routes" style="padding-left:16px;display:none"></div>
+    <div class="lp-row" id="lp-kml-row" style="display:none">
+      <input type="checkbox" id="cb-kml" checked>
+      <div class="lp-dot"></div>
+      <label for="cb-kml" id="kml-label">KML</label>
+    </div>
+  </div>
+  <div class="lp-section">
+    <button id="btn-share">🔗 Kopijuoti nuorodą</button>
+    <div class="lp-lang"><button id="lang-lt">LT</button><button id="lang-en">EN</button></div>
+  </div>
+</div>
+
+<!-- YouTube side panel -->
+<div id="vpanel">
+  <div id="vpanel-header">
+    <span id="vpanel-title">Video</span>
+    <span id="vpanel-time">00:00</span>
+    <a id="vpanel-newtab" href="#" target="_blank">↗ YouTube</a>
+    <button id="vpanel-fs" title="Pilnas ekranas">⛶</button>
+    <button id="vpanel-close" title="Uždaryti">×</button>
+  </div>
+  <div id="yt-wrap">
+    <div id="yt-player"></div>
+    <div id="mini-map-wrap"><div id="mini-map"></div></div>
+    <div id="yt-nourl">
+      <p>YouTube nuoroda nenurodyta</p>
+      <p>Pridėk ją per papildymo nuorodą (wizard)</p>
+    </div>
+    <div id="vpanel-click-hint">Spausti ant maršruto linijos → video nuo tos sekundės</div>
+  </div>
+</div>
+
+<div id="lb-mini-map-wrap"><div id="lb-mini-map"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+//  i18n
+// ─────────────────────────────────────────────────────────────────────────────
+const I18N = {
+  lt: { base:"Pagrindas", layers:"Sluoksniai", photos:"Nuotraukos", videos:"Video medžiaga",
+        share:"🔗 Kopijuoti nuorodą", copied:"✓ Nukopijuota!", hint:"Spausti ant maršruto linijos → video nuo tos sekundės",
+        nourl1:"YouTube nuoroda nenurodyta", nourl2:"Pridėk ją per papildymo nuorodą (wizard)",
+        loading:"Kraunamas žemėlapis…", notfound:"Žemėlapis nerastas arba neteisinga nuoroda",
+        measureOff:"Išjungti matavimą", measureOn:"Įjungti matavimą" },
+  en: { base:"Base map", layers:"Layers", photos:"Photos", videos:"Video footage",
+        share:"🔗 Copy link", copied:"✓ Copied!", hint:"Click the route line → video plays from that second",
+        nourl1:"No YouTube link set", nourl2:"Add it via the edit link (wizard)",
+        loading:"Loading map…", notfound:"Map not found or invalid link",
+        measureOff:"Disable measuring", measureOn:"Enable measuring" },
+};
+let LANG = localStorage.getItem("m2m_lang") || (navigator.language?.startsWith("lt") ? "lt" : "en");
+const T = (k) => I18N[LANG][k] ?? I18N.lt[k] ?? k;
+let photoCount = null;
+function applyI18n(){
+  document.documentElement.lang = LANG;
+  document.getElementById('t-base').textContent   = T('base');
+  document.getElementById('t-layers').textContent = T('layers');
+  document.getElementById('t-videos').textContent = T('videos');
+  document.querySelector('label[for=cb-photos]').textContent =
+    photoCount==null ? T('photos') : `${T('photos')} (${photoCount})`;
+  document.getElementById('btn-share').innerHTML = T('share');
+  document.getElementById('vpanel-click-hint').textContent = T('hint');
+  document.getElementById('yt-nourl').innerHTML = `<p>${T('nourl1')}</p><p>${T('nourl2')}</p>`;
+  document.getElementById('loading-txt').textContent = T('loading');
+  document.getElementById('lang-lt').classList.toggle('on', LANG==='lt');
+  document.getElementById('lang-en').classList.toggle('on', LANG==='en');
+}
+document.getElementById('lang-lt').addEventListener('click',()=>{LANG='lt';localStorage.setItem('m2m_lang','lt');applyI18n();});
+document.getElementById('lang-en').addEventListener('click',()=>{LANG='en';localStorage.setItem('m2m_lang','en');applyI18n();});
+applyI18n();
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Basemaps
+// ─────────────────────────────────────────────────────────────────────────────
+const osmTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+});
+const ortoTiles = L.tileLayer(
+  'https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859',
+  { maxNativeZoom: 19, maxZoom: 22, attribution: '© maps.lt ortofoto' }
+);
+const map = L.map('map', { zoomControl: true });
+ortoTiles.addTo(map);
+
+map.createPane('routesPane');
+map.getPane('routesPane').style.zIndex = 620; // above markerPane (600), below tooltips (650)
+
+L.control.polylineMeasure({
+  position: 'topleft',
+  unit: 'kilometres',
+  showBearings: true,
+  clearMeasurementsOnStop: false,
+  showClearControl: true,
+  showUnitControl: false,
+  measureControlTitleOff: T('measureOff'),
+  measureControlTitleOn:  T('measureOn'),
+}).addTo(map);
+
+document.getElementById('rb-osm').addEventListener('change',  () => { ortoTiles.remove();  osmTiles.addTo(map); });
+document.getElementById('rb-orto').addEventListener('change', () => { osmTiles.remove();   ortoTiles.addTo(map); });
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Layer groups
+// ─────────────────────────────────────────────────────────────────────────────
+let yawOffset = 0;
+const photoOpenCallbacks = [];
+const photosGroup = L.layerGroup().addTo(map);
+const photoFovGroup = L.layerGroup().addTo(photosGroup);
+const kmlGroup    = L.layerGroup().addTo(map);
+const routeGroups = [];
+
+document.getElementById('cb-photos').addEventListener('change', e => {
+  e.target.checked ? photosGroup.addTo(map) : photosGroup.remove();
+  document.getElementById('lp-photos').classList.toggle('off', !e.target.checked);
+});
+// video group toggle (master checkbox + expand/collapse)
+document.getElementById('cb-videos').addEventListener('change', e => {
+  const on = e.target.checked;
+  routeGroups.forEach(rg => on ? rg.group.addTo(map) : rg.group.remove());
+  document.getElementById('lp-video-group').classList.toggle('off', !on);
+  // also tick/untick individual checkboxes
+  document.querySelectorAll('[id^=cb-route-]').forEach(cb => { cb.checked = on; cb.closest('.lp-row')?.classList.toggle('off', !on); });
+});
+document.getElementById('lp-video-toggle').addEventListener('click', () => {
+  const el = document.getElementById('lp-routes');
+  const tog = document.getElementById('lp-video-toggle');
+  const open = el.style.display === 'none';
+  el.style.display = open ? 'block' : 'none';
+  tog.textContent = open ? '▴' : '▾';
+  tog.title = open ? 'Slėpti sąrašą' : 'Rodyti sąrašą';
+});
+
+document.getElementById('cb-kml').addEventListener('change', e => {
+  e.target.checked ? kmlGroup.addTo(map) : kmlGroup.remove();
+  document.getElementById('lp-kml-row').classList.toggle('off', !e.target.checked);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Lightbox
+// ─────────────────────────────────────────────────────────────────────────────
+let lightbox = null, lightboxItems = [], allPhotos = [];
+let lbMiniMap = null, lbPhotoMarker = null, lbFovPoly = null, lbMiniKmlLayer = null, currentLbIdx = 0;
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  FOV sector
+// ─────────────────────────────────────────────────────────────────────────────
+const DEG = Math.PI / 180;
+function offsetLatLng(lat, lng, bearingDeg, distM) {
+  const R=6371000, δ=distM/R, θ=bearingDeg*DEG, φ1=lat*DEG, λ1=lng*DEG;
+  const φ2=Math.asin(Math.sin(φ1)*Math.cos(δ)+Math.cos(φ1)*Math.sin(δ)*Math.cos(θ));
+  const λ2=λ1+Math.atan2(Math.sin(θ)*Math.sin(δ)*Math.cos(φ1),Math.cos(δ)-Math.sin(φ1)*Math.sin(φ2));
+  return [φ2/DEG, λ2/DEG];
+}
+const FOV_LAYERS = [[0.18,0.17],[0.35,0.09],[0.52,0.05],[0.68,0.03],[0.84,0.015],[1.00,0.006]];
+function buildFovGroup(photo, openFn) {
+  const hfov=photo.hfov||74, lengthM=Math.max(40,photo.alt*1.4)+40;
+  const group=L.layerGroup(), polys=[];
+  FOV_LAYERS.forEach(([frac,op],i) => {
+    const len=lengthM*frac, pts=[[photo.lat,photo.lng]];
+    for(let j=0;j<=14;j++) pts.push(offsetLatLng(photo.lat,photo.lng,(photo.yaw+yawOffset-hfov/2)+hfov*(j/14),len));
+    const poly=L.polygon(pts,{stroke:false,fillColor:'#fff',fillOpacity:op,interactive:i===FOV_LAYERS.length-1});
+    poly.addTo(group); polys.push(poly);
+  });
+  const outer=polys[polys.length-1];
+  outer.on('mouseover',()=>polys.forEach((p,i)=>p.setStyle({fillOpacity:FOV_LAYERS[i][1]+0.09})));
+  outer.on('mouseout', ()=>polys.forEach((p,i)=>p.setStyle({fillOpacity:FOV_LAYERS[i][1]})));
+  outer.on('click', openFn);
+  outer.bindTooltip(photo.filename.replace(/\.[^.]+$/,''),{direction:'top',sticky:true});
+  return group;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  YouTube IFrame API
+// ─────────────────────────────────────────────────────────────────────────────
+let ytApiReady = false, ytPlayer = null, ytPending = null;
+
+window.onYouTubeIframeAPIReady = function() {
+  ytApiReady = true;
+  ytPlayer = new YT.Player('yt-player', {
+    height: '100%', width: '100%',
+    playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+    events: { onStateChange: onPlayerState, onError: onPlayerError }
+  });
+  if (ytPending) { ytPending(); ytPending = null; }
+};
+
+function onPlayerState(e) {
+  if (e.data === YT.PlayerState.PLAYING)  startTracking();
+  else stopTracking();
+}
+function onPlayerError(e) {
+  console.warn('YT error', e.data);
+}
+
+function extractYouTubeId(url) {
+  if (!url) return null;
+  const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Moving drone marker
+// ─────────────────────────────────────────────────────────────────────────────
+const droneIcon = L.divIcon({ html: '<div class="drone-dot"></div>', className: '', iconSize:[15,15], iconAnchor:[8,8] });
+const droneMarker = L.marker([0,0], { icon: droneIcon, zIndexOffset: 5000, interactive: false });
+let trackingInterval = null, activeRoutePoints = null, activeRouteName = null, activeRouteColor = '#3498db';
+let urlThrottle = null;
+
+function findPointByTime(points, t) {
+  if (!points || !points.length) return null;
+  let lo=0, hi=points.length-1;
+  while (lo<hi) { const mid=(lo+hi)>>1; if(points[mid][2]<t) lo=mid+1; else hi=mid; }
+  return points[lo];
+}
+function findNearestByLatLng(points, lat, lng) {
+  let minD=Infinity, best=null;
+  for (const p of points) { const d=(p[0]-lat)**2+(p[1]-lng)**2; if(d<minD){minD=d;best=p;} }
+  return best;
+}
+function formatTime(sec) {
+  const m=Math.floor(sec/60), s=Math.floor(sec%60);
+  return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Fullscreen video + mini-map overlay
+// ─────────────────────────────────────────────────────────────────────────────
+let isFullscreen = false, miniMap = null, miniDroneMarker = null, miniRouteLayer = null, miniKmlLayer = null;
+let mainDroneCone = null, miniDroneCone = null;
+let kmlData = null;
+
+function calcBearing(a, b) {
+  const φ1=a[0]*DEG, φ2=b[0]*DEG, Δλ=(b[1]-a[1])*DEG;
+  return (Math.atan2(Math.sin(Δλ)*Math.cos(φ2),
+    Math.cos(φ1)*Math.sin(φ2)-Math.sin(φ1)*Math.cos(φ2)*Math.cos(Δλ)) / DEG + 360) % 360;
+}
+
+function mainDroneIcon() {
+  return L.divIcon({ html:'<div class="drone-dot"></div>', className:'', iconSize:[15,15], iconAnchor:[8,8] });
+}
+
+function miniDroneIcon(bearing) {
+  return L.divIcon({
+    html:`<div class="mini-drone" style="transform:rotate(${bearing.toFixed(0)}deg)"><div class="mini-drone-dot"></div><div class="mini-drone-arrow"></div></div>`,
+    className:'', iconSize:[24,24], iconAnchor:[12,12],
+  });
+}
+
+function makeResizable(wrapEl, getMap, opts) {
+  const br = opts && opts.corner === 'br';
+  const minW = (opts && opts.minW) || (br ? 280 : 160);
+  const minH = (opts && opts.minH) || (br ? 200 : 110);
+  const handle = document.createElement('div');
+  handle.className = 'mini-resize-handle' + (br ? ' mini-resize-handle-br' : '');
+  wrapEl.appendChild(handle);
+  let sx, sy, sw, sh;
+  handle.addEventListener('mousedown', e => {
+    e.preventDefault(); e.stopPropagation();
+    sx = e.clientX; sy = e.clientY;
+    sw = wrapEl.offsetWidth; sh = wrapEl.offsetHeight;
+    const move = ev => {
+      const dw = br ? ev.clientX - sx : sx - ev.clientX;
+      const dh = br ? ev.clientY - sy : sy - ev.clientY;
+      wrapEl.style.width  = Math.max(minW, sw + dw) + 'px';
+      wrapEl.style.height = Math.max(minH, sh + dh) + 'px';
+      const m = typeof getMap === 'function' ? getMap() : null;
+      if (m) m.invalidateSize();
+    };
+    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+}
+
+function makeDraggable(panelEl, handleEl) {
+  let sx, sy, sl, st;
+  handleEl.addEventListener('mousedown', e => {
+    if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A') return;
+    e.preventDefault();
+    const rect = panelEl.getBoundingClientRect();
+    panelEl.style.left   = rect.left + 'px';
+    panelEl.style.top    = rect.top  + 'px';
+    panelEl.style.right  = 'auto';
+    panelEl.style.bottom = 'auto';
+    sx = e.clientX; sy = e.clientY;
+    sl = rect.left;  st = rect.top;
+    const move = ev => {
+      panelEl.style.left = Math.max(0, Math.min(window.innerWidth  - 100, sl + ev.clientX - sx)) + 'px';
+      panelEl.style.top  = Math.max(0, Math.min(window.innerHeight - 40,  st + ev.clientY - sy)) + 'px';
+    };
+    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+}
+
+function buildDroneCone(lat, lng, bearing, lengthM, halfAngle, targetMap, existing) {
+  const pts = [[lat, lng]];
+  for (let j = 0; j <= 16; j++)
+    pts.push(offsetLatLng(lat, lng, bearing - halfAngle + halfAngle * 2 * (j / 16), lengthM));
+  if (existing) { existing.setLatLngs(pts); return existing; }
+  return L.polygon(pts, { stroke:false, fillColor:'#ff6e3c', fillOpacity:0.22, interactive:false }).addTo(targetMap);
+}
+
+function addKmlToMiniMap() {
+  if (!miniMap || !kmlData || miniKmlLayer) return;
+  miniKmlLayer = L.geoJSON(kmlData, {
+    filter: f => f.geometry.type === 'Point',
+    pointToLayer(feature, latlng) {
+      const props = feature.properties || {};
+      let label = props.name||props.Name||props.Nr||props.NO||props.no||'';
+      if (!label) { const v=Object.values(props).find(v=>v!=null&&String(v).trim()!==''); label=v!=null?String(v):''; }
+      return L.marker(latlng, {
+        icon: L.divIcon({
+          html:`<div style="display:flex;align-items:center;gap:3px"><div style="width:7px;height:7px;border-radius:50%;background:#ffe066;border:1.5px solid rgba(0,0,0,.7);flex-shrink:0;box-shadow:0 0 3px #000"></div>${label?`<span style="font-size:12px;font-weight:800;color:#ffe066;line-height:1;text-shadow:-1px -1px 2px #000,1px -1px 2px #000,-1px 1px 2px #000,1px 1px 2px #000;white-space:nowrap;letter-spacing:.02em">${label}</span>`:''}</div>`,
+          className:'', iconSize:null, iconAnchor:[3,3],
+        }),
+        interactive: false,
+      });
+    },
+  }).addTo(miniMap);
+}
+
+function addKmlToLbMiniMap() {
+  if (!lbMiniMap || !kmlData || lbMiniKmlLayer) return;
+  lbMiniKmlLayer = L.geoJSON(kmlData, {
+    filter: f => f.geometry.type === 'Point',
+    pointToLayer(feature, latlng) {
+      const props = feature.properties || {};
+      let label = props.name||props.Name||props.Nr||props.NO||props.no||'';
+      if (!label) { const v=Object.values(props).find(v=>v!=null&&String(v).trim()!==''); label=v!=null?String(v):''; }
+      return L.marker(latlng, {
+        icon: L.divIcon({
+          html:`<div style="display:flex;align-items:center;gap:3px"><div style="width:7px;height:7px;border-radius:50%;background:#ffe066;border:1.5px solid rgba(0,0,0,.7);flex-shrink:0;box-shadow:0 0 3px #000"></div>${label?`<span style="font-size:12px;font-weight:800;color:#ffe066;line-height:1;text-shadow:-1px -1px 2px #000,1px -1px 2px #000,-1px 1px 2px #000,1px 1px 2px #000;white-space:nowrap;letter-spacing:.02em">${label}</span>`:''}</div>`,
+          className:'', iconSize:null, iconAnchor:[3,3],
+        }), interactive:false,
+      });
+    },
+  }).addTo(lbMiniMap);
+}
+
+function initLbMiniMap() {
+  if (lbMiniMap) return;
+  lbMiniMap = L.map('lb-mini-map', {
+    zoomControl:true, dragging:false, scrollWheelZoom:true,
+    doubleClickZoom:true, attributionControl:false, keyboard:false,
+  });
+  L.tileLayer('https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859',{maxNativeZoom:19,maxZoom:22}).addTo(lbMiniMap);
+  addKmlToLbMiniMap();
+  makeResizable(document.getElementById('lb-mini-map-wrap'), () => lbMiniMap);
+}
+
+function updateLbMiniMap(idx) {
+  if (!lbMiniMap || !allPhotos[idx]) return;
+  const photo = allPhotos[idx];
+  if (lbPhotoMarker) lbPhotoMarker.setLatLng([photo.lat, photo.lng]);
+  else lbPhotoMarker = L.circleMarker([photo.lat, photo.lng], {
+    radius:8, fillColor:'#4ea4f5', fillOpacity:1, color:'#fff', weight:2.5, interactive:false,
+  }).addTo(lbMiniMap);
+  if (photo.yaw != null && photo.alt != null) {
+    const hfov = photo.hfov || 74, lengthM = Math.max(40, photo.alt * 1.4) + 40;
+    const pts = [[photo.lat, photo.lng]];
+    for (let j = 0; j <= 14; j++)
+      pts.push(offsetLatLng(photo.lat, photo.lng, (photo.yaw + yawOffset - hfov/2) + hfov*(j/14), lengthM));
+    if (lbFovPoly) { lbFovPoly.setLatLngs(pts); lbMiniMap.addLayer(lbFovPoly); }
+    else lbFovPoly = L.polygon(pts, {stroke:false, fillColor:'#4ea4f5', fillOpacity:0.22, interactive:false}).addTo(lbMiniMap);
+  } else if (lbFovPoly) {
+    lbMiniMap.removeLayer(lbFovPoly);
+  }
+  addKmlToLbMiniMap();
+  lbMiniMap.setView([photo.lat, photo.lng], lbMiniMap.getZoom() || 17);
+}
+
+function initMiniMap() {
+  if (miniMap) return;
+  miniMap = L.map('mini-map', {
+    zoomControl:true, dragging:false, scrollWheelZoom:true,
+    doubleClickZoom:true, attributionControl:false, keyboard:false,
+  });
+  L.tileLayer('https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859',{maxNativeZoom:19,maxZoom:22}).addTo(miniMap);
+  miniDroneMarker = L.marker([0,0],{icon:miniDroneIcon(0),zIndexOffset:1000,interactive:false});
+  addKmlToMiniMap();
+  makeResizable(document.getElementById('mini-map-wrap'), () => miniMap);
+}
+
+function showMiniMapRoute() {
+  if (!miniMap) return;
+  if (miniRouteLayer) { miniRouteLayer.remove(); miniRouteLayer=null; }
+  if (!activeRoutePoints) return;
+  const ll = activeRoutePoints.map(p=>[p[0],p[1]]);
+  miniRouteLayer = L.polyline(ll,{color:activeRouteColor,weight:6,opacity:.9}).addTo(miniMap);
+  miniRouteLayer.on('click', e => {
+    const pt = findNearestByLatLng(activeRoutePoints, e.latlng.lat, e.latlng.lng);
+    if (pt && ytPlayer?.seekTo) ytPlayer.seekTo(pt[2], true);
+  });
+  miniMap.fitBounds(miniRouteLayer.getBounds(),{padding:[20,20]});
+  addKmlToMiniMap();
+  if (map.hasLayer(droneMarker)) {
+    const pos = droneMarker.getLatLng();
+    miniDroneMarker.setLatLng(pos);
+    miniDroneMarker.addTo(miniMap);
+    miniMap.setView(pos, 16);
+  }
+}
+
+function syncMiniMap(pt, bearing) {
+  if (!miniMap || !isFullscreen) return;
+  miniDroneMarker.setIcon(miniDroneIcon(bearing));
+  miniDroneMarker.setLatLng([pt[0],pt[1]]);
+  if (!miniMap.hasLayer(miniDroneMarker)) miniDroneMarker.addTo(miniMap);
+  miniDroneCone = buildDroneCone(pt[0], pt[1], bearing, 120, 22, miniMap, miniDroneCone);
+  miniMap.setView([pt[0],pt[1]], miniMap.getZoom()||16, {animate:true, duration:0.25});
+}
+
+function toggleFullscreen() {
+  isFullscreen = !isFullscreen;
+  vpanel.classList.toggle('fullscreen', isFullscreen);
+  const fsBtn = document.getElementById('vpanel-fs');
+  fsBtn.textContent = isFullscreen ? '⊡' : '⛶';
+  fsBtn.title = isFullscreen ? 'Sumažinti' : 'Pilnas ekranas';
+  if (isFullscreen) {
+    initMiniMap();
+    showMiniMapRoute();
+    setTimeout(() => { if(miniMap) miniMap.invalidateSize(); }, 320);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  URL state (permalink)
+// ─────────────────────────────────────────────────────────────────────────────
+function updateUrl(forceT) {
+  const c = map.getCenter();
+  const p = new URLSearchParams();
+  if (M2M_TOKEN) p.set('token', M2M_TOKEN);
+  p.set('lat', c.lat.toFixed(5));
+  p.set('lng', c.lng.toFixed(5));
+  p.set('z',   map.getZoom());
+  if (document.getElementById('rb-osm').checked) p.set('base', 'osm');
+  if (activeRouteName) {
+    p.set('v', activeRouteName);
+    try {
+      const t = forceT != null ? forceT : Math.floor(ytPlayer.getCurrentTime());
+      if (!isNaN(t)) p.set('t', t);
+    } catch(e){}
+  }
+  history.replaceState(null, '', '?' + p.toString());
+}
+
+function copyShareLink() {
+  updateUrl(); // snapshot current time before copying
+  const btn = document.getElementById('btn-share');
+  navigator.clipboard.writeText(window.location.href).then(() => {
+    btn.classList.add('copied');
+    btn.textContent = T('copied');
+    setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = T('share'); }, 2200);
+  }).catch(() => {
+    // fallback: select URL bar
+    const tmp = document.createElement('input');
+    tmp.value = window.location.href;
+    document.body.appendChild(tmp);
+    tmp.select(); document.execCommand('copy');
+    document.body.removeChild(tmp);
+    btn.classList.add('copied'); btn.textContent = T('copied');
+    setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = T('share'); }, 2200);
+  });
+}
+document.getElementById('btn-share').addEventListener('click', copyShareLink);
+
+function startTracking() {
+  stopTracking();
+  if (!activeRoutePoints) return;
+  let lastPt = null, lastBearing = 0;
+  trackingInterval = setInterval(() => {
+    try {
+      const t = ytPlayer.getCurrentTime();
+      const pt = findPointByTime(activeRoutePoints, t);
+      if (pt) {
+        droneMarker.setLatLng([pt[0],pt[1]]);
+        document.getElementById('vpanel-time').textContent = formatTime(t);
+        // update bearing from movement
+        if (lastPt && (lastPt[0]!==pt[0]||lastPt[1]!==pt[1])) {
+          const d=(lastPt[0]-pt[0])**2+(lastPt[1]-pt[1])**2;
+          if (d < 0.0001) lastBearing = calcBearing(lastPt, pt);
+        }
+        // update drone cone polygon (scales naturally with map zoom)
+        mainDroneCone = buildDroneCone(pt[0], pt[1], lastBearing, 120, 22, map, mainDroneCone);
+        // pan main map to keep drone in view
+        if (!map.getBounds().contains([pt[0],pt[1]])) {
+          map.panTo([pt[0],pt[1]], {animate:true, duration:0.5});
+        }
+        // sync mini-map
+        if (isFullscreen && miniMap) syncMiniMap(pt, lastBearing);
+        lastPt = pt;
+      }
+      if (!urlThrottle) urlThrottle = setTimeout(() => { updateUrl(); urlThrottle=null; }, 6000);
+    } catch(e){}
+  }, 400);
+}
+function stopTracking() {
+  if (trackingInterval) { clearInterval(trackingInterval); trackingInterval=null; }
+  if (urlThrottle)      { clearTimeout(urlThrottle);       urlThrottle=null; }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Panel open/close
+// ─────────────────────────────────────────────────────────────────────────────
+const vpanel      = document.getElementById('vpanel');
+const panelTitle  = document.getElementById('vpanel-title');
+const panelTime   = document.getElementById('vpanel-time');
+const panelNewTab = document.getElementById('vpanel-newtab');
+const ytNoUrl     = document.getElementById('yt-nourl');
+
+// openVideoAt — core: opens panel at specific seconds
+function openVideoAt(route, seconds, cfg) {
+  const ytId  = extractYouTubeId(cfg?.youtube);
+  const title = cfg?.title || route.name;
+  panelTitle.textContent = title;
+  vpanel.classList.add('open');
+  activeRoutePoints = route.points;
+  activeRouteName   = route.name;
+  activeRouteColor  = route.color || '#3498db';
+
+  if (!ytId) {
+    ytNoUrl.classList.add('show');
+    panelNewTab.href = '#';
+    updateUrl(0);
+    return;
+  }
+  ytNoUrl.classList.remove('show');
+
+  panelNewTab.href = `https://www.youtube.com/watch?v=${ytId}&t=${Math.floor(seconds)}s`;
+  panelTime.textContent = formatTime(seconds);
+
+  const pt = findPointByTime(route.points, seconds);
+  if (pt) { droneMarker.setLatLng([pt[0],pt[1]]); droneMarker.setIcon(mainDroneIcon(0)); droneMarker.addTo(map); }
+
+  const doLoad = () => {
+    if (ytPlayer?.loadVideoById) ytPlayer.loadVideoById({ videoId: ytId, startSeconds: Math.floor(seconds) });
+  };
+  if (!ytApiReady) { ytPending = doLoad; } else { doLoad(); }
+  updateUrl(Math.floor(seconds));
+}
+
+// openVideo — called on polyline click: finds nearest point then delegates
+function openVideo(route, clickLat, clickLng, cfg) {
+  const pt = findNearestByLatLng(route.points, clickLat, clickLng);
+  openVideoAt(route, pt ? pt[2] : 0, cfg);
+}
+
+function closePanel() {
+  if (isFullscreen) { isFullscreen = false; vpanel.classList.remove('fullscreen'); const b=document.getElementById('vpanel-fs'); b.textContent='⛶'; b.title='Pilnas ekranas'; }
+  vpanel.classList.remove('open');
+  try { if(ytPlayer) ytPlayer.pauseVideo(); } catch(e){}
+  stopTracking();
+  droneMarker.remove();
+  if (mainDroneCone) { mainDroneCone.remove(); mainDroneCone = null; }
+  if (miniDroneCone) { miniDroneCone.remove(); miniDroneCone = null; }
+  activeRoutePoints = null;
+  activeRouteName   = null;
+  panelTime.textContent = '00:00';
+  updateUrl();
+}
+document.getElementById('vpanel-close').addEventListener('click', closePanel);
+document.getElementById('vpanel-fs').addEventListener('click', toggleFullscreen);
+makeDraggable(vpanel, document.getElementById('vpanel-header'));
+makeResizable(vpanel, null, { corner:'br', minW:280, minH:200 });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (isFullscreen) { isFullscreen=false; vpanel.classList.remove('fullscreen'); const b=document.getElementById('vpanel-fs'); b.textContent='⛶'; b.title='Pilnas ekranas'; }
+    else closePanel();
+  }
+  if ((e.key==='f'||e.key==='F') && document.querySelector('.glightbox-container')) {
+    !document.fullscreenElement
+      ? document.querySelector('.glightbox-container').requestFullscreen?.()
+      : document.exitFullscreen?.();
+  }
+});
+map.on('moveend zoomend', () => updateUrl());
+
+function updateMarkerScale() {
+  const z = map.getZoom();
+  let base, hover;
+  if      (z >= 17) { base = 1.00; hover = 2.20; }
+  else if (z >= 16) { base = 0.70; hover = 1.85; }
+  else if (z >= 15) { base = 0.50; hover = 1.50; }
+  else if (z >= 14) { base = 0.35; hover = 1.15; }
+  else              { base = 0.25; hover = 1.00; }
+  const r = document.documentElement.style;
+  r.setProperty('--pm-base',  base);
+  r.setProperty('--pm-hover', hover);
+}
+map.on('zoomend', updateMarkerScale);
+updateMarkerScale();
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Yaw offset control
+// ─────────────────────────────────────────────────────────────────────────────
+function rebuildFovSectors() {
+  photoFovGroup.clearLayers();
+  allPhotos.forEach((photo, idx) => {
+    if (photo.yaw != null && photo.alt != null)
+      buildFovGroup(photo, photoOpenCallbacks[idx]).addTo(photoFovGroup);
+  });
+}
+
+function setYawOffset(val) {
+  yawOffset = val;
+  const el = document.getElementById('yaw-val');
+  if (el) el.textContent = val + '°';
+  rebuildFovSectors();
+}
+
+const YawOffsetControl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd() {
+    const div = L.DomUtil.create('div', 'leaflet-bar yaw-ctrl');
+    div.innerHTML = '<a id="yaw-minus" href="#" title="Pasukti -5°">-5°</a><span id="yaw-val">0°</span><a id="yaw-plus" href="#" title="Pasukti +5°">+5°</a>';
+    L.DomEvent.disableClickPropagation(div);
+    div.querySelector('#yaw-minus').addEventListener('click', e => { e.preventDefault(); setYawOffset(yawOffset - 5); });
+    div.querySelector('#yaw-plus').addEventListener('click',  e => { e.preventDefault(); setYawOffset(yawOffset + 5); });
+    return div;
+  },
+});
+new YawOffsetControl().addTo(map);
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Load data
+// ─────────────────────────────────────────────────────────────────────────────
+const M2M_FN    = "/api";
+const M2M_TOKEN = new URLSearchParams(location.search).get('token') || '';
+let kmlInfo = null;
+fetch(`${M2M_FN}/map?token=${encodeURIComponent(M2M_TOKEN)}`)
+  .then(r => { if(!r.ok) throw new Error(T('notfound')); return r.json(); })
+  .then(api => {
+    const data = {
+      routes: (api.flights||[]).map(f => ({ name:f.name, color:f.color||'#3498db', points:f.points||[], video:null })),
+      photos: (api.photos||[]).map(p => ({ filename:p.filename, thumb:p.thumb_url,
+        full:p.orig_url||p.medium_url||p.thumb_url, lat:p.lat, lng:p.lng, datetime:p.taken_at||'',
+        yaw:p.yaw, pitch:p.pitch, alt:p.alt, hfov:p.hfov })),
+    };
+    const config = {};
+    (api.flights||[]).forEach(f => { config[f.name] = { youtube:f.youtube_url, title:f.title }; });
+    if (api.map && api.map.title) {
+      document.title = api.map.title + ' — Media2Map';
+      document.getElementById('lp-map-title').textContent = api.map.title;
+      document.getElementById('lp-title-sec').style.display = '';
+    }
+    if (api.map && api.map.kml_url) kmlInfo = { url: api.map.kml_url, name: api.map.kml_name || 'KML' };
+    return [data, config];
+  })
+.then(([data, config]) => {
+  const allLL = [];
+  const lpRoutes = document.getElementById('lp-routes');
+
+  // ── routes ──────────────────────────────────────────────────────────────
+  data.routes.forEach((route, idx) => {
+    if (!route.points || route.points.length < 2) return;
+
+    const latlngs = route.points.map(p => [p[0], p[1]]);
+    latlngs.forEach(ll => allLL.push(ll));
+
+    const group = L.layerGroup().addTo(map);
+    const poly  = L.polyline(latlngs, { color: route.color, weight: 5, opacity: 0.85, pane: 'routesPane' }).addTo(group);
+
+    const endIcon = L.divIcon({
+      html: `<div class="route-dot" style="background:${route.color};border-radius:3px"></div>`,
+      className:'', iconSize:[14,14], iconAnchor:[7,7],
+    });
+    L.marker(latlngs[latlngs.length-1], {icon:endIcon}).addTo(group)
+      .bindTooltip((config[route.name]?.title || route.name), {direction:'top'});
+
+    // polyline click → open video at that timestamp
+    poly.on('click', e => openVideo(route, e.latlng.lat, e.latlng.lng, config[route.name]));
+    poly.on('mouseover', () => poly.setStyle({ weight:8, opacity:1 }));
+    poly.on('mouseout',  () => poly.setStyle({ weight:5, opacity:0.85 }));
+
+    routeGroups.push({ group, visible: true });
+
+    // panel row
+    const row = document.createElement('div');
+    row.className = 'lp-row';
+    const cbId = 'cb-route-' + idx;
+    row.innerHTML = `
+      <input type="checkbox" id="${cbId}" checked>
+      <div class="lp-swatch" style="background:${route.color}"></div>
+      <label for="${cbId}" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+             title="${route.name}">${config[route.name]?.title || route.name}</label>`;
+    row.querySelector('input').addEventListener('change', e => {
+      routeGroups[idx].visible = e.target.checked;
+      e.target.checked ? routeGroups[idx].group.addTo(map) : routeGroups[idx].group.remove();
+      row.classList.toggle('off', !e.target.checked);
+      // sync master checkbox (checked if any route visible)
+      const anyOn = routeGroups.some(rg => rg.visible);
+      document.getElementById('cb-videos').checked = anyOn;
+      document.getElementById('lp-video-group').classList.toggle('off', !anyOn);
+    });
+    lpRoutes.appendChild(row);
+  });
+
+  // ── photos ───────────────────────────────────────────────────────────────
+  lightboxItems = data.photos.map(p => ({
+    href: p.full, type:'image',
+    title: p.filename.replace(/\.[^.]+$/,''), description: p.datetime||'',
+  }));
+  allPhotos = data.photos;
+  photoOpenCallbacks.length = 0;
+
+  data.photos.forEach((photo, idx) => {
+    const openLB = () => {
+      if (!lightbox) {
+        lightbox = GLightbox({elements:lightboxItems,touchNavigation:true,loop:true,closeButton:true});
+        lightbox.on('close', () => {
+          document.getElementById('lb-mini-map-wrap').style.display = 'none';
+        });
+        lightbox.on('slide_changed', ({prev, current}) => {
+          currentLbIdx = current?.index ?? 0;
+          updateLbMiniMap(currentLbIdx);
+        });
+      } else {
+        lightbox.setElements(lightboxItems);
+      }
+      currentLbIdx = idx;
+      lightbox.openAt(idx);
+      document.getElementById('lb-mini-map-wrap').style.display = 'block';
+      setTimeout(() => { initLbMiniMap(); updateLbMiniMap(idx); if (lbMiniMap) lbMiniMap.invalidateSize(); }, 200);
+    };
+    photoOpenCallbacks.push(openLB);
+    if (photo.yaw != null && photo.alt != null) buildFovGroup(photo, openLB).addTo(photoFovGroup);
+    const icon = L.divIcon({
+      html:`<div class="pm-wrap"><div class="pm-inner"><img src="${photo.thumb}" loading="lazy" alt=""></div><div class="pm-pin"></div></div>`,
+      className:'', iconSize:[60,68], iconAnchor:[30,68],
+    });
+    L.marker([photo.lat,photo.lng],{icon}).on('click',openLB).addTo(photosGroup);
+    allLL.push([photo.lat,photo.lng]);
+  });
+  photoCount = data.photos.length;
+  applyI18n();
+
+  // ── restore from URL or fit to content ──────────────────────────────────
+  const qp = new URLSearchParams(window.location.search);
+  if (qp.has('lat') && qp.has('lng') && qp.has('z')) {
+    map.setView([parseFloat(qp.get('lat')), parseFloat(qp.get('lng'))], parseInt(qp.get('z')));
+  } else if (allLL.length) {
+    map.fitBounds(L.latLngBounds(allLL), {padding:[40,40]});
+  } else {
+    map.setView([55.9,23.3], 13);
+  }
+  if (qp.get('base') === 'osm') {
+    ortoTiles.remove(); osmTiles.addTo(map);
+    document.getElementById('rb-osm').checked = true;
+  }
+  if (qp.has('v')) {
+    const vName = qp.get('v');
+    const vSec  = parseFloat(qp.get('t') || '0');
+    const route = data.routes.find(r => r.name === vName);
+    if (route) openVideoAt(route, vSec, config[vName]);
+  }
+
+  if (kmlInfo) loadKml(kmlInfo.url, kmlInfo.name);
+  document.getElementById('loading').classList.add('gone');
+})
+.catch(err => {
+  console.error(err);
+  document.getElementById('loading').classList.add('gone');
+  document.getElementById('err-msg').textContent = err.message;
+  document.getElementById('err-box').style.display = 'flex';
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  KML (žemėlapio savininko įkeltas sluoksnis)
+// ─────────────────────────────────────────────────────────────────────────────
+function loadKml(url, name) {
+  fetch(url)
+    .then(r => { if(!r.ok) throw new Error('KML '+r.status); return r.text(); })
+    .then(txt => {
+      const gj = toGeoJSON.kml(new DOMParser().parseFromString(txt,'text/xml'));
+      kmlData = gj;
+      L.geoJSON(gj, {
+        pointToLayer(feature, latlng) {
+          const props=feature.properties||{};
+          let label=props.name||props.Name||props.Nr||props.NO||props.no||'';
+          if(!label){ const v=Object.values(props).find(v=>v!=null&&String(v).trim()!==''); label=v!=null?String(v):''; }
+          const m=L.marker(latlng,{icon:L.divIcon({
+            html:`<div class="kml-pt"><div class="kml-pt-dot"></div>${label?`<span class="kml-pt-label">${label}</span>`:''}</div>`,
+            className:'', iconSize:null, iconAnchor:[4,4],
+          })});
+          const rows=Object.entries(props).filter(([,v])=>v!=null&&String(v).trim()!=='').map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('');
+          if(rows) m.bindPopup(`<table class="kml-popup">${rows}</table>`);
+          return m;
+        },
+        style:()=>({color:'#ffe066',weight:2,opacity:.7}),
+        onEachFeature(feature,layer) {
+          if(feature.geometry.type==='Point') return;
+          const rows=Object.entries(feature.properties||{}).filter(([,v])=>v!=null&&String(v).trim()!=='').map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('');
+          if(rows) layer.bindPopup(`<table class="kml-popup">${rows}</table>`);
+        },
+      }).addTo(kmlGroup);
+      document.getElementById('lp-kml-row').style.display = '';
+      document.getElementById('kml-label').textContent = name;
+      addKmlToMiniMap();
+      addKmlToLbMiniMap();
+    })
+    .catch(()=>{ document.getElementById('lp-kml-row').style.display = 'none'; });
+}
+</script>
+</body>
+</html>

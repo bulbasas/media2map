@@ -1,0 +1,13 @@
+# Runtime state: DB with capability tokens + uploaded media. NEVER commit.
+data/
+
+# Local test assets (personal drone footage with GPS EXIF)
+testdata/
+
+# Internal planning notes (contain demo tokens)
+PLAN.md
+
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media2Map — naujas žemėlapis</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z' fill='%233b82f6'/%3E%3Ccircle cx='12' cy='9' r='2.6' fill='%230b0e14'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#0b0e14; --panel:#141925; --panel2:#1c2333; --line:#232b3b;
+          --txt:#e6eaf2; --mut:#8b96aa; --acc:#3b82f6; --acc2:#06b6d4; --ok:#2ecc71; --err:#e74c3c; }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  body { font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); min-height:100vh; }
+  a { color:var(--acc); text-decoration:none; }
+  .wrap { max-width:980px; margin:0 auto; padding:0 24px 48px; }
+
+  /* topbar */
+  .topbar { display:flex; align-items:center; gap:14px; padding:18px 0; margin-bottom:20px; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; color:var(--txt); }
+  .brand svg { display:block; }
+  .brand .g { background:linear-gradient(90deg,var(--acc),var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .topbar .spacer { flex:1; }
+  .lang { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; font-size:12px; }
+  .lang button { background:none; border:0; color:var(--mut); padding:6px 11px; cursor:pointer; font-weight:600; }
+  .lang button.on { background:var(--panel2); color:var(--txt); }
+
+  h1 { font-size:23px; margin-bottom:4px; letter-spacing:-.01em; }
+  .sub { color:var(--mut); margin-bottom:20px; font-size:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:18px; }
+  .card h3 { font-size:15px; margin-bottom:12px; }
+
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:42px 20px; text-align:center; cursor:pointer;
+          transition:.15s; color:var(--mut); }
+  .drop.hot { border-color:var(--acc); background:rgba(59,130,246,.07); color:var(--txt); }
+  .drop b { color:var(--txt); font-size:16px; }
+  .drop .ico { font-size:28px; display:block; margin-bottom:8px; }
+  input[type=file]{ display:none; }
+
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--mut); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; }
+  td .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  input[type=text]{ width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--txt);
+                    border-radius:8px; padding:8px 10px; font-size:14px; }
+  input[type=text]:focus{ outline:none; border-color:var(--acc); }
+  input[type=text].bad{ border-color:var(--err); }
+
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .stat { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 16px; min-width:96px; }
+  .stat b { font-size:20px; display:block; }
+  .stat span { color:var(--mut); font-size:12px; }
+
+  button.btn { background:linear-gradient(90deg,var(--acc),var(--acc2)); color:#fff; border:0; border-radius:9px;
+           padding:11px 22px; font-size:15px; font-weight:600; cursor:pointer; transition:.15s; }
+  button.btn:hover:not(:disabled){ filter:brightness(1.12); }
+  button.btn:disabled{ opacity:.4; cursor:not-allowed; }
+  button.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--txt); border-radius:9px;
+                 padding:11px 18px; font-size:14px; cursor:pointer; }
+  button.ghost:hover { filter:brightness(1.15); }
+  button.danger { background:rgba(231,76,60,.12); border:1px solid rgba(231,76,60,.4); color:#f1948a; border-radius:9px;
+                  padding:9px 16px; font-size:13px; cursor:pointer; }
+  button.danger:hover { background:rgba(231,76,60,.22); }
+  .hidden { display:none !important; }
+
+  /* publish switch */
+  .pubrow { display:flex; align-items:flex-start; gap:12px; background:var(--panel2); border:1px solid var(--line);
+            border-radius:10px; padding:12px 14px; margin-top:14px; cursor:pointer; user-select:none; }
+  .switch { position:relative; width:42px; height:24px; flex-shrink:0; margin-top:1px; }
+  .switch input { opacity:0; width:0; height:0; }
+  .slider { position:absolute; inset:0; background:var(--bg); border:1px solid var(--line); border-radius:24px; transition:.2s; }
+  .slider::before { content:''; position:absolute; width:16px; height:16px; border-radius:50%; left:3px; top:3px;
+                    background:var(--mut); transition:.2s; }
+  .switch input:checked + .slider { background:rgba(59,130,246,.3); border-color:var(--acc); }
+  .switch input:checked + .slider::before { transform:translateX(18px); background:var(--acc); }
+  .pubrow .ptxt b { display:block; font-size:14px; }
+  .pubrow .ptxt span { color:var(--mut); font-size:12.5px; }
+
+  .prog { height:10px; background:var(--panel2); border-radius:6px; overflow:hidden; margin:10px 0; }
+  .prog > i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--acc),var(--acc2)); transition:width .2s; }
+  .log { font:12px ui-monospace,Consolas,monospace; color:var(--mut); max-height:160px; overflow:auto;
+         background:#080a0f; border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:10px; white-space:pre-wrap; }
+  .link { display:flex; gap:8px; align-items:center; margin:8px 0; }
+  .link code { flex:1; background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:9px 11px;
+               font:13px ui-monospace,monospace; overflow:auto; white-space:nowrap; }
+  .badge { font-size:11px; padding:3px 9px; border-radius:20px; font-weight:700; letter-spacing:.03em; flex-shrink:0; }
+  .badge.view { background:rgba(59,130,246,.18); color:#7fb8f5; }
+  .badge.edit { background:rgba(46,204,113,.18); color:#7fe0a8; }
+  .badge.pub  { background:rgba(6,182,212,.18); color:#67dff0; }
+  .badge.priv { background:rgba(139,150,170,.15); color:var(--mut); }
+  .muted { color:var(--mut); font-size:13px; }
+  .err { color:var(--err); }
+  .kml-chip { display:inline-flex; align-items:center; gap:7px; background:rgba(255,224,102,.08);
+              border:1px solid rgba(255,224,102,.25); color:#ffe066; border-radius:8px; padding:6px 11px; font-size:13px; }
+  .kml-chip button { background:none; border:0; color:#ffe066; cursor:pointer; font-size:15px; line-height:1; padding:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="brand" href="index.html">
+      <svg width="22" height="22" viewBox="0 0 24 24"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+        <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="url(#lg)"/>
+        <circle cx="12" cy="9" r="2.6" fill="#0b0e14"/></svg>
+      Media<span class="g">2</span>Map
+    </a>
+    <div class="spacer"></div>
+    <div class="lang"><button id="lang-lt">LT</button><button id="lang-en">EN</button></div>
+  </div>
+
+  <h1 id="title" data-i18n="title-new"></h1>
+  <p class="sub" id="subtitle" data-i18n="sub-new"></p>
+
+  <!-- 0. EDIT MODE: current map -->
+  <div class="card hidden" id="step-info">
+    <h3 data-i18n="cur-map"></h3>
+    <div class="row" style="margin-bottom:12px">
+      <input type="text" id="cur-title" style="max-width:340px">
+      <span class="badge pub hidden" id="cur-pub-badge" data-i18n="badge-public"></span>
+      <span class="badge priv hidden" id="cur-priv-badge" data-i18n="badge-private"></span>
+      <span class="muted" id="cur-stats"></span>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <a id="cur-open" target="_blank" data-i18n="open-map-link"></a>
+      <button class="danger" id="btn-delete" data-i18n="btn-delete"></button>
+    </div>
+  </div>
+
+  <!-- 1. DROP -->
+  <div class="card" id="step-drop">
+    <div class="drop" id="drop">
+      <span class="ico">📂</span>
+      <p><b data-i18n="drop-main"></b> <span data-i18n="drop-or"></span></p>
+      <p class="muted" data-i18n="drop-sub"></p>
+    </div>
+    <input type="file" id="filein" multiple accept=".jpg,.jpeg,.srt,.kml,image/jpeg">
+  </div>
+
+  <!-- 2. ANALYSIS -->
+  <div class="card hidden" id="step-analyze">
+    <div class="row" style="margin-bottom:16px">
+      <div class="stat"><b id="n-photos">0</b><span data-i18n="st-photos"></span></div>
+      <div class="stat"><b id="n-nogps">0</b><span data-i18n="st-nogps"></span></div>
+      <div class="stat"><b id="n-flights">0</b><span data-i18n="st-flights"></span></div>
+      <div class="stat"><b id="n-size">0</b><span data-i18n="st-size"></span></div>
+    </div>
+
+    <div id="kml-box" class="hidden" style="margin-bottom:16px">
+      <span class="kml-chip">🗺 <span id="kml-name"></span><button id="kml-rm" title="×">×</button></span>
+    </div>
+
+    <div id="flights-box" class="hidden">
+      <h3 data-i18n="flights-h"></h3>
+      <table id="flights-tbl"><thead><tr>
+        <th style="width:24px"></th><th data-i18n="th-srt"></th><th data-i18n="th-points"></th>
+        <th style="width:30%" data-i18n="th-title"></th><th style="width:34%">YouTube</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+
+    <div class="row" style="margin-top:18px" id="title-row">
+      <input type="text" id="map-title" style="max-width:340px">
+    </div>
+
+    <label class="pubrow" for="pub-check">
+      <span class="switch"><input type="checkbox" id="pub-check"><span class="slider"></span></span>
+      <span class="ptxt"><b data-i18n="pub-label"></b><span data-i18n="pub-hint"></span></span>
+    </label>
+
+    <div class="row" style="margin-top:18px">
+      <button class="btn" id="btn-create" data-i18n="btn-create"></button>
+      <button class="ghost" id="btn-reset" data-i18n="btn-reset"></button>
+    </div>
+  </div>
+
+  <!-- 3. UPLOAD -->
+  <div class="card hidden" id="step-upload">
+    <h3 id="up-stage" data-i18n="up-processing"></h3>
+    <div class="prog"><i id="bar"></i></div>
+    <div class="muted" id="up-count"></div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <!-- 4. DONE -->
+  <div class="card hidden" id="step-done">
+    <h3 style="font-size:16px; margin-bottom:14px">✅ <span data-i18n="done-h"></span> <span class="badge pub hidden" id="done-pub-badge" data-i18n="badge-public"></span></h3>
+    <div class="link"><span class="badge view" data-i18n="badge-view"></span><code id="view-url"></code><button class="ghost" data-copy="view-url" data-i18n="btn-copy"></button></div>
+    <div class="link"><span class="badge edit" data-i18n="badge-edit"></span><code id="edit-url"></code><button class="ghost" data-copy="edit-url" data-i18n="btn-copy"></button></div>
+    <p class="muted" style="margin-top:10px" data-i18n="done-note"></p>
+    <div class="row" style="margin-top:16px">
+      <a id="open-view" target="_blank"><button class="btn" data-i18n="btn-open"></button></a>
+      <a id="open-add"><button class="ghost" data-i18n="btn-add-more"></button></a>
+      <a href="index.html"><button class="ghost" data-i18n="btn-home"></button></a>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import exifr from "./vendor/exifr.esm.js";
+import { API_BASE, THUMB_W, MEDIUM_W, THUMB_Q, MEDIUM_Q } from "./config.js";
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- i18n ----------
+const I18N = {
+  lt: {
+    "title-new":"Naujas žemėlapis", "sub-new":"Įkelk DJI nuotraukas (.jpg), telemetrijos subtitrus (.SRT) ir KML sluoksnius. Apdorojimas vyksta tavo naršyklėje — failai niekur nesiunčiami, kol nepaspaudi „Sukurti“.",
+    "title-edit":"Žemėlapio papildymas", "sub-edit":"Nauji failai bus pridėti prie esamo žemėlapio. Čia pat gali pervadinti, viešinti ar ištrinti žemėlapį.",
+    "cur-map":"Esamas žemėlapis", "badge-public":"VIEŠAS", "badge-private":"PRIVATUS",
+    "open-map-link":"Atidaryti žemėlapį ↗", "btn-delete":"Ištrinti žemėlapį",
+    "confirm-delete":"Tikrai ištrinti visą žemėlapį su visomis nuotraukomis? Šio veiksmo atšaukti negalima.",
+    "drop-main":"Vilk failus čia", "drop-or":"arba spustelėk pasirinkti", "drop-sub":".jpg nuotraukos · .SRT telemetrija · .KML sluoksnis — gali iš karto šimtus",
+    "st-photos":"nuotraukos su GPS", "st-nogps":"be GPS (praleidžiamos)", "st-flights":"skrydžiai (SRT)", "st-size":"MB iš viso",
+    "flights-h":"Skrydžiai — įklijuok YouTube nuorodą ir pavadinimą",
+    "th-srt":"SRT failas", "th-points":"Taškai", "th-title":"Pavadinimas",
+    "ph-flight":"Skrydis", "ph-map-title":"Žemėlapio pavadinimas",
+    "pub-label":"Viešinti žemėlapį", "pub-hint":"Žemėlapis bus rodomas viešoje galerijoje pagrindiniame puslapyje. Be šios vėliavėlės jį mato tik turintys nuorodą.",
+    "btn-create":"Sukurti žemėlapį →", "btn-save":"Išsaugoti pakeitimus →", "btn-reset":"Iš naujo",
+    "up-processing":"Apdorojama…", "up-creating":"Kuriamas žemėlapis…", "up-photos":"Įkeliamos nuotraukos…",
+    "up-flights":"Įkeliami skrydžiai…", "up-kml":"Įkeliamas KML…", "up-saving":"Išsaugomi nustatymai…", "up-err":"Klaida",
+    "done-h":"Žemėlapis paruoštas", "badge-view":"PERŽIŪRA", "badge-edit":"PAPILDYMAS", "btn-copy":"Kopijuoti", "copied":"Nukopijuota ✓",
+    "done-note":"Peržiūros nuorodą gali dalintis su visais. Papildymo nuoroda leidžia keisti žemėlapį — laikyk ją privačiai.",
+    "btn-open":"Atidaryti žemėlapį", "btn-add-more":"Pridėti dar", "btn-home":"Į pradžią",
+    "photos-cnt":"nuotr.", "flights-cnt":"skrydžiai",
+    "no-files":"Nerasta .jpg, .SRT ar .KML failų", "kml-replaced":"KML pakeistas: ", "map-404":"Žemėlapis nerastas — patikrink papildymo nuorodą.",
+    "deleting":"Trinama…", "deleted":"Žemėlapis ištrintas.",
+  },
+  en: {
+    "title-new":"New map", "sub-new":"Upload DJI photos (.jpg), telemetry subtitles (.SRT) and KML overlays. Everything is processed in your browser — nothing is uploaded until you press \"Create\".",
+    "title-edit":"Update map", "sub-edit":"New files will be added to the existing map. You can also rename, publish or delete the map here.",
+    "cur-map":"Current map", "badge-public":"PUBLIC", "badge-private":"PRIVATE",
+    "open-map-link":"Open map ↗", "btn-delete":"Delete map",
+    "confirm-delete":"Really delete the whole map with all photos? This cannot be undone.",
+    "drop-main":"Drop files here", "drop-or":"or click to choose", "drop-sub":".jpg photos · .SRT telemetry · .KML overlay — hundreds at once is fine",
+    "st-photos":"photos with GPS", "st-nogps":"no GPS (skipped)", "st-flights":"flights (SRT)", "st-size":"MB total",
+    "flights-h":"Flights — paste a YouTube link and a title",
+    "th-srt":"SRT file", "th-points":"Points", "th-title":"Title",
+    "ph-flight":"Flight", "ph-map-title":"Map title",
+    "pub-label":"Publish map", "pub-hint":"The map will appear in the public gallery on the home page. Without this flag only people with the link can see it.",
+    "btn-create":"Create map →", "btn-save":"Save changes →", "btn-reset":"Start over",
+    "up-processing":"Processing…", "up-creating":"Creating map…", "up-photos":"Uploading photos…",
+    "up-flights":"Uploading flights…", "up-kml":"Uploading KML…", "up-saving":"Saving settings…", "up-err":"Error",
+    "done-h":"Map is ready", "badge-view":"VIEW", "badge-edit":"EDIT", "btn-copy":"Copy", "copied":"Copied ✓",
+    "done-note":"Share the view link with anyone. The edit link allows changing the map — keep it private.",
+    "btn-open":"Open map", "btn-add-more":"Add more", "btn-home":"Home",
+    "photos-cnt":"photos", "flights-cnt":"flights",
+    "no-files":"No .jpg, .SRT or .KML files found", "kml-replaced":"KML replaced: ", "map-404":"Map not found — check the edit link.",
+    "deleting":"Deleting…", "deleted":"Map deleted.",
+  },
+};
+let LANG = localStorage.getItem("m2m_lang") || (navigator.language?.startsWith("lt") ? "lt" : "en");
+const t = (k) => I18N[LANG][k] ?? I18N.lt[k] ?? k;
+function applyI18n(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  $("map-title").placeholder = t("ph-map-title");
+  $("lang-lt").classList.toggle("on", LANG==="lt");
+  $("lang-en").classList.toggle("on", LANG==="en");
+  // dynamic bits
+  if (state.editToken){ $("title").textContent = t("title-edit"); $("subtitle").textContent = t("sub-edit"); }
+  $("btn-create").textContent = state.editToken ? t("btn-save") : t("btn-create");
+  document.querySelectorAll("#flights-tbl input[data-k=title]").forEach((inp,i)=>inp.placeholder = `${t("ph-flight")} ${+inp.dataset.fl+1}`);
+}
+function setLang(l){ LANG=l; localStorage.setItem("m2m_lang",l); applyI18n(); }
+$("lang-lt").addEventListener("click",()=>setLang("lt"));
+$("lang-en").addEventListener("click",()=>setLang("en"));
+
+// ---------- "my maps" (localStorage) ----------
+function saveMyMap(entry){
+  try {
+    const k="m2m_my_maps";
+    const arr = JSON.parse(localStorage.getItem(k)||"[]");
+    const i = arr.findIndex(m => m.edit_token === entry.edit_token);
+    if (i>=0) arr[i] = { ...arr[i], ...entry }; else arr.unshift(entry);
+    localStorage.setItem(k, JSON.stringify(arr.slice(0,50)));
+  } catch(e){}
+}
+function dropMyMap(editToken){
+  try {
+    const k="m2m_my_maps";
+    const arr = JSON.parse(localStorage.getItem(k)||"[]").filter(m => m.edit_token !== editToken);
+    localStorage.setItem(k, JSON.stringify(arr));
+  } catch(e){}
+}
+
+// Režimas: ?edit=<token> → papildyti esamą žemėlapį
+const editTokenFromUrl = new URLSearchParams(location.search).get("edit");
+let state = { photos:[], flights:[], kml:null, editToken:editTokenFromUrl, mapId:null, viewToken:null,
+              nogps:0, bytes:0, seen:new Set(), existingTitle:null };
+
+applyI18n();
+
+// edit mode: fetch current map state
+if (state.editToken){
+  $("title-row").classList.add("hidden");
+  fetch(`${API_BASE}/map?token=${state.editToken}`).then(r=>{
+    if (!r.ok) throw new Error(t("map-404"));
+    return r.json();
+  }).then(j=>{
+    state.mapId = j.map.id; state.viewToken = j.map.view_token || null; state.existingTitle = j.map.title;
+    $("step-info").classList.remove("hidden");
+    $("cur-title").value = j.map.title || "";
+    $("cur-stats").textContent = `${(j.photos||[]).length} ${t("photos-cnt")} · ${(j.flights||[]).length} ${t("flights-cnt")}`;
+    $("cur-pub-badge").classList.toggle("hidden", !j.map.is_public);
+    $("cur-priv-badge").classList.toggle("hidden", !!j.map.is_public);
+    $("pub-check").checked = !!j.map.is_public;
+    if (state.viewToken) $("cur-open").href = `viewer.html?token=${state.viewToken}`;
+    // edit mode: allow saving settings without new files
+    $("step-analyze").classList.remove("hidden");
+    renderAnalysis();
+  }).catch(e=>{
+    $("subtitle").innerHTML = `<span class="err">${e.message}</span>`;
+    $("step-drop").classList.add("hidden");
+  });
+}
+
+// ---------- helpers ----------
+const COLORS = ["#e74c3c","#3498db","#f39c12","#2ecc71","#9b59b6","#1abc9c","#e91e63","#ff9800","#00bcd4"];
+const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+const tcToSec = (tc) => { const [h,m,r]=tc.split(":"); const [s,ms]=r.split(","); return +h*3600+ +m*60+ +s + (+ms)/1000; };
+
+function hfovFromFl35(fl35){
+  if (!fl35) return 74.0;
+  return Math.round(2 * (180/Math.PI) * Math.atan(18.0/parseFloat(fl35)) * 10)/10;
+}
+
+function parseSRT(text, every=30){
+  const tcRe  = /(\d{2}:\d{2}:\d{2},\d{3})\s+-->/;
+  const gpsRe = /\[latitude:\s*([\d.-]+)\]\s*\[longitude:\s*([\d.-]+)\]/;
+  const raw = [];
+  for (const block of text.trim().split(/\n\n+/)){
+    const t = tcRe.exec(block), g = gpsRe.exec(block);
+    if (t && g) raw.push([tcToSec(t[1]), parseFloat(g[1]), parseFloat(g[2])]);
+  }
+  if (!raw.length) return [];
+  const pts = []; let prev = null;
+  raw.forEach(([sec,la,lo],i) => {
+    if (i % every !== 0) return;
+    const key = la.toFixed(6)+","+lo.toFixed(6);
+    if (key === prev) return;
+    pts.push([+la.toFixed(6), +lo.toFixed(6), +sec.toFixed(2)]); prev = key;
+  });
+  const [ls,lla,llo] = raw[raw.length-1];
+  const last = [+lla.toFixed(6), +llo.toFixed(6), +ls.toFixed(2)];
+  if (!pts.length || pts[pts.length-1][0]!==last[0] || pts[pts.length-1][1]!==last[1]) pts.push(last);
+  return pts;
+}
+
+async function extractPhoto(file){
+  let d = {};
+  try { d = await exifr.parse(file, { tiff:true, exif:true, gps:true, xmp:true }) || {}; } catch(e){}
+  const lat = num(d.latitude), lng = num(d.longitude);
+  if (lat===null || lng===null) return null;        // be GPS — praleidžiam
+  return {
+    file, filename: file.name,
+    lat:+lat.toFixed(6), lng:+lng.toFixed(6),
+    taken_at: (d.DateTimeOriginal instanceof Date) ? d.DateTimeOriginal.toISOString() : (d.DateTimeOriginal||null),
+    yaw: num(d.GimbalYawDegree), pitch: num(d.GimbalPitchDegree),
+    alt: num(d.RelativeAltitude), hfov: hfovFromFl35(d.FocalLengthIn35mmFormat),
+  };
+}
+
+async function resizeBlob(file, maxW, q){
+  const bmp = await createImageBitmap(file, { imageOrientation:"from-image" });
+  const scale = Math.min(1, maxW / bmp.width);
+  const w = Math.round(bmp.width*scale), h = Math.round(bmp.height*scale);
+  const c = document.createElement("canvas"); c.width=w; c.height=h;
+  c.getContext("2d").drawImage(bmp,0,0,w,h); bmp.close?.();
+  return await new Promise(r => c.toBlob(r, "image/jpeg", q));
+}
+
+// ---------- drop / file input ----------
+const drop = $("drop");
+["dragenter","dragover"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("hot");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("hot");}));
+drop.addEventListener("drop", ev => handleFiles(ev.dataTransfer.files));
+drop.addEventListener("click", ()=>$("filein").click());
+$("filein").addEventListener("change", e => { handleFiles(e.target.files); e.target.value=""; });
+
+async function handleFiles(fileList){
+  const files = [...fileList].filter(f => !state.seen.has(f.name));
+  const jpgs = files.filter(f => /\.jpe?g$/i.test(f.name));
+  const srts = files.filter(f => /\.srt$/i.test(f.name));
+  const kmls = files.filter(f => /\.kml$/i.test(f.name));
+  if (!jpgs.length && !srts.length && !kmls.length){ alert(t("no-files")); return; }
+  files.forEach(f => state.seen.add(f.name));
+
+  $("step-analyze").classList.remove("hidden");
+
+  // KML — vienas per žemėlapį (paskutinis laimi)
+  if (kmls.length){
+    if (state.kml && state.kml.name !== kmls[kmls.length-1].name) console.info(t("kml-replaced")+kmls[kmls.length-1].name);
+    const f = kmls[kmls.length-1];
+    state.kml = { file:f, name:f.name };
+  }
+
+  // SRT → flights
+  for (const f of srts){
+    const text = await f.text();
+    const pts = parseSRT(text);
+    state.flights.push({ file:f, name:f.name.replace(/\.srt$/i,""), points:pts,
+                         color:COLORS[(state.flights.length)%COLORS.length], title:"", youtube:"" });
+  }
+
+  // JPG → photos (EXIF). Apdorojam po vieną, kad neapkrautume atminties.
+  for (const f of jpgs){
+    state.bytes += f.size;
+    const p = await extractPhoto(f);
+    if (p) state.photos.push(p); else state.nogps++;
+  }
+
+  renderAnalysis();
+}
+
+function renderAnalysis(){
+  $("n-photos").textContent  = state.photos.length;
+  $("n-nogps").textContent   = state.nogps;
+  $("n-flights").textContent = state.flights.length;
+  $("n-size").textContent    = (state.bytes/1048576).toFixed(0);
+
+  $("kml-box").classList.toggle("hidden", !state.kml);
+  if (state.kml) $("kml-name").textContent = state.kml.name;
+
+  $("flights-box").classList.toggle("hidden", !state.flights.length);
+  const tb = $("flights-tbl").querySelector("tbody"); tb.innerHTML="";
+  state.flights.forEach((fl,i)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><span class="dot" style="background:${fl.color}"></span></td>
+      <td>${fl.name}</td><td>${fl.points.length}</td>
+      <td><input type="text" data-fl="${i}" data-k="title" value="${fl.title}" placeholder="${t("ph-flight")} ${i+1}"></td>
+      <td><input type="text" data-fl="${i}" data-k="youtube" value="${fl.youtube}" placeholder="https://youtu.be/…"></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{
+    const v = e.target.value.trim();
+    state.flights[+e.target.dataset.fl][e.target.dataset.k] = v;
+    if (e.target.dataset.k==="youtube")
+      e.target.classList.toggle("bad", v!=="" && !/youtu\.be\/|youtube\.com\//.test(v));
+  }));
+  // create mode reikia bent vieno failo; edit mode — galima vien nustatymus išsaugoti
+  $("btn-create").disabled = !state.editToken && (state.photos.length===0 && state.flights.length===0 && !state.kml);
+}
+
+$("kml-rm").addEventListener("click", ()=>{ if(state.kml){ state.seen.delete(state.kml.name); state.kml=null; renderAnalysis(); } });
+$("btn-reset").addEventListener("click", ()=>location.reload());
+
+// ---------- delete (edit mode) ----------
+$("btn-delete").addEventListener("click", async ()=>{
+  if (!state.editToken) return;
+  if (!confirm(t("confirm-delete"))) return;
+  $("btn-delete").disabled = true; $("btn-delete").textContent = t("deleting");
+  try {
+    await fn(`delete?token=${state.editToken}`, {});
+    dropMyMap(state.editToken);
+    alert(t("deleted"));
+    location.href = "index.html";
+  } catch(e){
+    alert("KLAIDA: "+e.message);
+    $("btn-delete").disabled = false; $("btn-delete").textContent = t("btn-delete");
+  }
+});
+
+// ---------- create + upload ----------
+$("btn-create").addEventListener("click", run);
+
+function log(msg){ const el=$("log"); el.textContent += msg+"\n"; el.scrollTop=el.scrollHeight; }
+function setBar(pct){ $("bar").style.width = pct+"%"; }
+
+async function fn(path, body){
+  const r = await fetch(`${API_BASE}/${path}`, {
+    method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body||{})
+  });
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+// failo įkėlimas į lokalų backend'ą; grąžina saugykloje išsaugotą kelią
+async function upload(rel, blob){
+  const r = await fetch(`${API_BASE}/upload?token=${state.editToken}&path=${encodeURIComponent(rel)}`,
+                        { method:"POST", body: blob });
+  if (!r.ok) throw new Error(`upload ${rel}: HTTP ${r.status} ${await r.text()}`);
+  return (await r.json()).path;
+}
+
+async function run(){
+  $("step-analyze").classList.add("hidden");
+  $("step-drop").classList.add("hidden");
+  $("step-info").classList.add("hidden");
+  $("step-upload").classList.remove("hidden");
+  const isPublic = $("pub-check").checked;
+  try {
+    // 1) sukurti arba naudoti esamą žemėlapį
+    if (state.editToken){
+      log("Naudojamas esamas žemėlapis (edit token).");
+    } else {
+      $("up-stage").textContent = t("up-creating");
+      const created = await fn("create", { title: $("map-title").value.trim() || t("ph-map-title"), is_public: isPublic });
+      state.mapId = created.id; state.editToken = created.edit_token; state.viewToken = created.view_token;
+      log("Sukurta: "+created.id);
+    }
+
+    // 2) Nuotraukos — generuojam thumb+medium, signed URL, įkeliam
+    const total = state.photos.length;
+    let done = 0;
+    if (total) $("up-stage").textContent = t("up-photos");
+    const CHUNK = 8;
+    const photoRows = [];
+    for (let i=0; i<total; i+=CHUNK){
+      const chunk = state.photos.slice(i, i+CHUNK);
+      const prepared = await Promise.all(chunk.map(async p=>{
+        const pid = crypto.randomUUID();
+        const [medium, thumb] = await Promise.all([
+          resizeBlob(p.file, MEDIUM_W, MEDIUM_Q),
+          resizeBlob(p.file, THUMB_W, THUMB_Q),
+        ]);
+        return { p, items:[
+          {rel:`${pid}/orig.jpg`,   blob:p.file},
+          {rel:`${pid}/medium.jpg`, blob:medium},
+          {rel:`${pid}/thumb.jpg`,  blob:thumb} ] };
+      }));
+      for (const x of prepared){
+        const [origP, mediumP, thumbP] = await Promise.all(x.items.map(it => upload(it.rel, it.blob)));
+        photoRows.push({
+          filename:x.p.filename, lat:x.p.lat, lng:x.p.lng, taken_at:x.p.taken_at,
+          yaw:x.p.yaw, pitch:x.p.pitch, alt:x.p.alt, hfov:x.p.hfov,
+          orig_path:origP, medium_path:mediumP, thumb_path:thumbP,
+        });
+        done++; setBar(Math.round(done/Math.max(total,1)*60)); $("up-count").textContent = `${done}/${total}`;
+      }
+    }
+    if (photoRows.length){
+      log("Įrašomi nuotraukų metaduomenys…");
+      await fn(`photos?token=${state.editToken}`, { photos: photoRows });
+    }
+    setBar(70);
+
+    // 3) Skrydžiai (SRT) — įkeliam SRT failą + metaduomenis
+    if (state.flights.length) $("up-stage").textContent = t("up-flights");
+    const flightRows = [];
+    for (const fl of state.flights){
+      let srtPath = null;
+      if (fl.file) srtPath = await upload(`srt/${fl.name}.srt`, fl.file);
+      flightRows.push({ name:fl.name, title:fl.title||null, youtube_url:fl.youtube||null,
+                        color:fl.color, points:fl.points, srt_path:srtPath });
+    }
+    if (flightRows.length) await fn(`flights?token=${state.editToken}`, { flights: flightRows });
+    setBar(82);
+
+    // 4) KML sluoksnis
+    let kmlPath;
+    if (state.kml){
+      $("up-stage").textContent = t("up-kml");
+      kmlPath = await upload(`kml/${state.kml.name}`, state.kml.file);
+      log("KML: "+state.kml.name);
+    }
+    setBar(90);
+
+    // 5) Nustatymai: viešumas, pavadinimas (edit mode), KML
+    $("up-stage").textContent = t("up-saving");
+    const patch = { is_public: isPublic };
+    if (kmlPath) patch.kml_path = kmlPath;
+    if (state.editToken && $("cur-title").value.trim() && $("cur-title").value.trim() !== state.existingTitle)
+      patch.title = $("cur-title").value.trim();
+    const upd = await fn(`update?token=${state.editToken}`, patch);
+    setBar(100);
+
+    // 6) papildymo režime sužinom view_token rezultato nuorodai
+    if (!state.viewToken){
+      try {
+        const r = await fetch(`${API_BASE}/map?token=${state.editToken}`);
+        const j = await r.json();
+        state.viewToken = j?.map?.view_token || null;
+        state.mapId = state.mapId || j?.map?.id || null;
+      } catch(e){}
+    }
+    saveMyMap({
+      title: upd?.map?.title || $("map-title").value.trim() || state.existingTitle || t("ph-map-title"),
+      view_token: state.viewToken, edit_token: state.editToken,
+      is_public: isPublic, updated_at: new Date().toISOString(),
+    });
+    log("Baigta.");
+    showDone(isPublic);
+  } catch(e){
+    $("up-stage").innerHTML = `<span class="err">${t("up-err")}</span>`;
+    log("KLAIDA: "+e.message);
+    console.error(e);
+  }
+}
+
+function showDone(isPublic){
+  $("step-upload").classList.add("hidden");
+  $("step-done").classList.remove("hidden");
+  $("done-pub-badge").classList.toggle("hidden", !isPublic);
+  const origin = location.origin + location.pathname.replace(/wizard\.html$/, "");
+  const viewUrl = state.viewToken ? `${origin}viewer.html?token=${state.viewToken}` : "—";
+  const editUrl = `${origin}wizard.html?edit=${state.editToken}`;
+  $("view-url").textContent = viewUrl;
+  $("edit-url").textContent = editUrl;
+  $("open-view").href = state.viewToken ? `viewer.html?token=${state.viewToken}` : "#";
+  $("open-add").href  = `wizard.html?edit=${state.editToken}`;
+}
+
+document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",()=>{
+  navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent=t("copied");
+  setTimeout(()=>b.textContent=t("btn-copy"),1500);
+}));
+</script>
+</body>
+</html>

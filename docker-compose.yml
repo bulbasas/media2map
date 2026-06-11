@@ -1,0 +1,25 @@
+# Media2Map — NAS / Docker
+# Jokio build'o: gryna node:22-alpine, source montuojamas iš ./src (patogu tobulinti),
+# duomenys (db.json + nuotraukos) — ./data. Atnaujinus ./src failus užtenka restartuoti konteinerį
+# (HTML/JS frontend'ui net restartas nereikalingas — servinama tiesiai iš disko).
+services:
+  media2map:
+    image: node:22-alpine
+    container_name: media2map
+    working_dir: /usr/src/app
+    command: node src/server.js
+    ports:
+      - "8765:8765"          # reverse proxy -> šitas portas
+    volumes:
+      - ./src:/usr/src/app/src:ro
+      - ./data:/usr/src/app/data
+    environment:
+      - PORT=8765
+      - NODE_ENV=production
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8765/api/recent"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

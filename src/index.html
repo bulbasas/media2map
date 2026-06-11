@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media2Map — DJI skrydžiai ir nuotraukos interaktyviame žemėlapyje</title>
+<meta name="description" content="Įkelk DJI nuotraukas ir SRT telemetriją — gauk interaktyvų žemėlapį su trasomis, FOV sektoriais ir YouTube sinchronizacija. Viskas naršyklėje.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z' fill='%233b82f6'/%3E%3Ccircle cx='12' cy='9' r='2.6' fill='%230b0e14'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#0b0e14; --panel:#141925; --panel2:#1c2333; --line:#232b3b;
+          --txt:#e6eaf2; --mut:#8b96aa; --acc:#3b82f6; --acc2:#06b6d4; }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body { font:15px/1.55 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  a { color:var(--acc); text-decoration:none; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+
+  .topbar { display:flex; align-items:center; gap:18px; padding:18px 0; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; color:var(--txt); }
+  .brand .g { background:linear-gradient(90deg,var(--acc),var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .topbar nav { display:flex; gap:18px; font-size:14px; }
+  .topbar nav a { color:var(--mut); }
+  .topbar nav a:hover { color:var(--txt); }
+  .topbar .spacer { flex:1; }
+  .lang { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; font-size:12px; }
+  .lang button { background:none; border:0; color:var(--mut); padding:6px 11px; cursor:pointer; font-weight:600; }
+  .lang button.on { background:var(--panel2); color:var(--txt); }
+
+  .btn { display:inline-block; background:linear-gradient(90deg,var(--acc),var(--acc2)); color:#fff; border:0;
+         border-radius:10px; padding:12px 24px; font-size:15px; font-weight:600; cursor:pointer; transition:.15s; }
+  .btn:hover { filter:brightness(1.12); }
+  .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--txt); }
+
+  .hero { text-align:center; padding:72px 0 56px; }
+  .hero h1 { font-size:clamp(28px,4.6vw,46px); line-height:1.15; letter-spacing:-.02em; max-width:820px; margin:0 auto 18px; }
+  .hero h1 .g { background:linear-gradient(90deg,var(--acc),var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p { color:var(--mut); font-size:17px; max-width:640px; margin:0 auto 30px; }
+  .hero .cta { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+
+  h2.sec { font-size:22px; margin:54px 0 6px; letter-spacing:-.01em; }
+  p.sec-sub { color:var(--mut); margin-bottom:22px; font-size:14px; }
+
+  .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  .step { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; }
+  .step .n { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%;
+             background:linear-gradient(135deg,var(--acc),var(--acc2)); color:#fff; font-weight:700; font-size:14px; margin-bottom:12px; }
+  .step b { display:block; margin-bottom:6px; font-size:15px; }
+  .step span { color:var(--mut); font-size:13.5px; }
+
+  .feats { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  .feat { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; display:flex; gap:13px; }
+  .feat .i { font-size:21px; flex-shrink:0; }
+  .feat b { display:block; font-size:14px; margin-bottom:3px; }
+  .feat span { color:var(--mut); font-size:13px; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; }
+  .mapcard { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; transition:.15s;
+             display:block; color:var(--txt); }
+  .mapcard:hover { transform:translateY(-3px); border-color:#33405a; }
+  .mapcard .cover { width:100%; aspect-ratio:16/10; background:var(--panel2) center/cover no-repeat; display:flex;
+                    align-items:center; justify-content:center; color:var(--mut); font-size:30px; }
+  .mapcard .body { padding:13px 15px; }
+  .mapcard .body b { display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mapcard .body span { color:var(--mut); font-size:12.5px; }
+  .empty { color:var(--mut); background:var(--panel); border:1px dashed var(--line); border-radius:12px;
+           padding:28px; text-align:center; font-size:14px; }
+
+  table.my { width:100%; border-collapse:collapse; font-size:14px; background:var(--panel); border:1px solid var(--line);
+             border-radius:12px; overflow:hidden; }
+  table.my th, table.my td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line); }
+  table.my th { color:var(--mut); font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; }
+  table.my tr:last-child td { border-bottom:0; }
+  .badge { font-size:10.5px; padding:2px 8px; border-radius:20px; font-weight:700; }
+  .badge.pub { background:rgba(6,182,212,.18); color:#67dff0; }
+  .badge.priv { background:rgba(139,150,170,.15); color:var(--mut); }
+
+  footer { margin-top:70px; border-top:1px solid var(--line); padding:26px 0 40px; color:var(--mut); font-size:13px;
+           display:flex; gap:14px; flex-wrap:wrap; justify-content:space-between; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="brand" href="index.html">
+      <svg width="22" height="22" viewBox="0 0 24 24"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+        <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="url(#lg)"/>
+        <circle cx="12" cy="9" r="2.6" fill="#0b0e14"/></svg>
+      Media<span class="g">2</span>Map
+    </a>
+    <nav>
+      <a href="#gallery" data-i18n="nav-gallery"></a>
+      <a href="#how" data-i18n="nav-how"></a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="lang"><button id="lang-lt">LT</button><button id="lang-en">EN</button></div>
+    <a class="btn" href="wizard.html" data-i18n="nav-new"></a>
+  </div>
+
+  <section class="hero">
+    <h1><span data-i18n="hero-1"></span> <span class="g" data-i18n="hero-2"></span></h1>
+    <p data-i18n="hero-sub"></p>
+    <div class="cta">
+      <a class="btn" href="wizard.html" data-i18n="cta-create"></a>
+      <a class="btn ghost" id="demo-link" target="_blank" data-i18n="cta-demo"></a>
+    </div>
+  </section>
+
+  <h2 class="sec" id="how" data-i18n="how-h"></h2>
+  <p class="sec-sub" data-i18n="how-sub"></p>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><b data-i18n="s1-b"></b><span data-i18n="s1-t"></span></div>
+    <div class="step"><span class="n">2</span><b data-i18n="s2-b"></b><span data-i18n="s2-t"></span></div>
+    <div class="step"><span class="n">3</span><b data-i18n="s3-b"></b><span data-i18n="s3-t"></span></div>
+  </div>
+
+  <h2 class="sec" data-i18n="feat-h"></h2>
+  <p class="sec-sub" data-i18n="feat-sub"></p>
+  <div class="feats">
+    <div class="feat"><span class="i">📸</span><div><b data-i18n="f1-b"></b><span data-i18n="f1-t"></span></div></div>
+    <div class="feat"><span class="i">🛩</span><div><b data-i18n="f2-b"></b><span data-i18n="f2-t"></span></div></div>
+    <div class="feat"><span class="i">▶️</span><div><b data-i18n="f3-b"></b><span data-i18n="f3-t"></span></div></div>
+    <div class="feat"><span class="i">🗺</span><div><b data-i18n="f4-b"></b><span data-i18n="f4-t"></span></div></div>
+    <div class="feat"><span class="i">🔒</span><div><b data-i18n="f5-b"></b><span data-i18n="f5-t"></span></div></div>
+    <div class="feat"><span class="i">⚡</span><div><b data-i18n="f6-b"></b><span data-i18n="f6-t"></span></div></div>
+  </div>
+
+  <h2 class="sec" id="my-h" style="display:none" data-i18n="my-h"></h2>
+  <p class="sec-sub" id="my-sub" style="display:none" data-i18n="my-sub"></p>
+  <div id="my-maps"></div>
+
+  <h2 class="sec" id="gallery" data-i18n="gal-h"></h2>
+  <p class="sec-sub" data-i18n="gal-sub"></p>
+  <div class="grid" id="public-maps"><div class="empty" data-i18n="loading"></div></div>
+
+  <footer>
+    <span>© <span id="yy"></span> Media2Map</span>
+    <span data-i18n="foot-note"></span>
+  </footer>
+</div>
+
+<script type="module">
+import { API_BASE } from "./config.js";
+
+const I18N = {
+  lt: {
+    "nav-gallery":"Vieši žemėlapiai", "nav-how":"Kaip veikia", "nav-new":"Naujas žemėlapis",
+    "hero-1":"DJI skrydžiai ir nuotraukos —", "hero-2":"interaktyviame žemėlapyje",
+    "hero-sub":"Įkelk drono nuotraukas ir SRT telemetriją — gauk privačią nuorodą į žemėlapį su trasomis, FOV sektoriais ir YouTube video sinchronizacija. Be diegimų, be registracijos.",
+    "cta-create":"Sukurti žemėlapį — nemokamai", "cta-demo":"Žiūrėti demo ↗",
+    "how-h":"Kaip veikia", "how-sub":"Trys žingsniai iki interaktyvaus žemėlapio.",
+    "s1-b":"Įkelk failus", "s1-t":"DJI .jpg nuotraukos, .SRT telemetrija ir .KML sluoksniai. EXIF, GPS ir gimbal duomenys nuskaitomi tiesiai naršyklėje.",
+    "s2-b":"Įklijuok YouTube nuorodas", "s2-t":"Kiekvienam skrydžiui — video nuoroda. Spustelėjus trasą, video atsidaro tiksliai toje sekundėje.",
+    "s3-b":"Dalinkis nuoroda", "s3-t":"Gauni privačią peržiūros nuorodą ir atskirą papildymo nuorodą. Norėsi — paviešink galerijoje.",
+    "feat-h":"Funkcijos", "feat-sub":"Viskas, ko reikia drono medžiagai žemėlapyje.",
+    "f1-b":"Nuotraukos su FOV sektoriais", "f1-t":"Kameros kryptis ir matymo laukas iš gimbal duomenų — matosi, kas nufotografuota.",
+    "f2-b":"Skrydžių trasos iš SRT", "f2-t":"Telemetrija paverčiama trasomis su laiko žymomis.",
+    "f3-b":"YouTube sinchronizacija", "f3-t":"Spausk ant trasos — video šoka į tą vietą. Dronas juda žemėlapyje kartu su video.",
+    "f4-b":"KML sluoksniai", "f4-t":"Įkelk savo KML (trasos, ribos, objektai) — rodomas ant žemėlapio ir mini-žemėlapiuose.",
+    "f5-b":"Privatumas pagal nutylėjimą", "f5-t":"Žemėlapį mato tik turintys nuorodą. Viešini tik pats pažymėjęs.",
+    "f6-b":"Viskas naršyklėje", "f6-t":"EXIF, miniatiūros, SRT parsinimas — tavo įrenginyje. Į serverį keliauja tik rezultatas.",
+    "my-h":"Mano žemėlapiai", "my-sub":"Saugomi šioje naršyklėje (localStorage).",
+    "my-title":"Pavadinimas", "my-date":"Atnaujinta", "my-status":"Būsena", "my-actions":"Veiksmai",
+    "my-view":"Peržiūra", "my-edit":"Papildyti", "badge-public":"VIEŠAS", "badge-private":"PRIVATUS",
+    "gal-h":"Vieši žemėlapiai", "gal-sub":"Naujausi bendruomenės paviešinti žemėlapiai.",
+    "gal-empty":"Viešų žemėlapių dar nėra — būk pirmas!", "loading":"Kraunama…",
+    "gal-photos":"nuotr.", "gal-flights":"skryd.",
+    "foot-note":"Drono medžiaga → interaktyvus žemėlapis. Apdorojimas naršyklėje.",
+  },
+  en: {
+    "nav-gallery":"Public maps", "nav-how":"How it works", "nav-new":"New map",
+    "hero-1":"DJI flights and photos —", "hero-2":"on an interactive map",
+    "hero-sub":"Upload drone photos and SRT telemetry — get a private link to a map with flight tracks, FOV sectors and YouTube video sync. No installs, no sign-up.",
+    "cta-create":"Create a map — free", "cta-demo":"View demo ↗",
+    "how-h":"How it works", "how-sub":"Three steps to an interactive map.",
+    "s1-b":"Upload files", "s1-t":"DJI .jpg photos, .SRT telemetry and .KML overlays. EXIF, GPS and gimbal data are read right in your browser.",
+    "s2-b":"Paste YouTube links", "s2-t":"One video link per flight. Click the track and the video opens at that exact second.",
+    "s3-b":"Share the link", "s3-t":"You get a private view link and a separate edit link. Publish to the gallery if you want.",
+    "feat-h":"Features", "feat-sub":"Everything drone footage needs on a map.",
+    "f1-b":"Photos with FOV sectors", "f1-t":"Camera direction and field of view from gimbal data — see what was photographed.",
+    "f2-b":"Flight tracks from SRT", "f2-t":"Telemetry becomes time-stamped tracks.",
+    "f3-b":"YouTube sync", "f3-t":"Click the track — the video jumps there. The drone marker follows the video on the map.",
+    "f4-b":"KML overlays", "f4-t":"Upload your KML (routes, boundaries, objects) — shown on the map and mini-maps.",
+    "f5-b":"Private by default", "f5-t":"Only people with the link see the map. Publishing is opt-in.",
+    "f6-b":"Everything in the browser", "f6-t":"EXIF, thumbnails, SRT parsing — on your device. Only the result is uploaded.",
+    "my-h":"My maps", "my-sub":"Stored in this browser (localStorage).",
+    "my-title":"Title", "my-date":"Updated", "my-status":"Status", "my-actions":"Actions",
+    "my-view":"View", "my-edit":"Edit", "badge-public":"PUBLIC", "badge-private":"PRIVATE",
+    "gal-h":"Public maps", "gal-sub":"Latest maps published by the community.",
+    "gal-empty":"No public maps yet — be the first!", "loading":"Loading…",
+    "gal-photos":"photos", "gal-flights":"flights",
+    "foot-note":"Drone footage → interactive map. Processed in your browser.",
+  },
+};
+let LANG = localStorage.getItem("m2m_lang") || (navigator.language?.startsWith("lt") ? "lt" : "en");
+const t = (k) => I18N[LANG][k] ?? I18N.lt[k] ?? k;
+function applyI18n(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.getElementById("lang-lt").classList.toggle("on", LANG==="lt");
+  document.getElementById("lang-en").classList.toggle("on", LANG==="en");
+  renderMyMaps(); renderGallery();
+}
+function setLang(l){ LANG=l; localStorage.setItem("m2m_lang",l); applyI18n(); }
+document.getElementById("lang-lt").addEventListener("click",()=>setLang("lt"));
+document.getElementById("lang-en").addEventListener("click",()=>setLang("en"));
+
+document.getElementById("yy").textContent = new Date().getFullYear();
+document.getElementById("demo-link").style.display = "none"; // parodomas, kai yra bent vienas viešas žemėlapis
+
+const fmtDate = (iso) => { try { return new Date(iso).toLocaleDateString(LANG==="lt"?"lt-LT":"en-GB"); } catch(e){ return ""; } };
+
+// ---------- my maps (localStorage) ----------
+function renderMyMaps(){
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem("m2m_my_maps")||"[]"); } catch(e){}
+  const box = document.getElementById("my-maps");
+  const show = arr.length > 0;
+  document.getElementById("my-h").style.display = show ? "" : "none";
+  document.getElementById("my-sub").style.display = show ? "" : "none";
+  if (!show){ box.innerHTML=""; return; }
+  box.innerHTML = `<table class="my"><thead><tr>
+      <th>${t("my-title")}</th><th>${t("my-date")}</th><th>${t("my-status")}</th><th>${t("my-actions")}</th>
+    </tr></thead><tbody>${arr.map(m=>`
+      <tr>
+        <td><b>${(m.title||"—").replace(/</g,"&lt;")}</b></td>
+        <td style="color:var(--mut)">${fmtDate(m.updated_at)}</td>
+        <td><span class="badge ${m.is_public?"pub":"priv"}">${t(m.is_public?"badge-public":"badge-private")}</span></td>
+        <td>${m.view_token?`<a href="viewer.html?token=${m.view_token}" target="_blank">${t("my-view")}</a> · `:""}<a href="wizard.html?edit=${m.edit_token}">${t("my-edit")}</a></td>
+      </tr>`).join("")}</tbody></table>`;
+}
+
+// ---------- public gallery ----------
+let galleryData = null;
+function renderGallery(){
+  const box = document.getElementById("public-maps");
+  if (galleryData === null){ box.innerHTML = `<div class="empty">${t("loading")}</div>`; return; }
+  if (!galleryData.length){ box.innerHTML = `<div class="empty">${t("gal-empty")}</div>`; return; }
+  box.innerHTML = galleryData.map(m=>`
+    <a class="mapcard" href="viewer.html?token=${m.view_token}" target="_blank">
+      <div class="cover" ${m.cover_url?`style="background-image:url('${m.cover_url}')"`:""}>${m.cover_url?"":"🗺"}</div>
+      <div class="body">
+        <b>${(m.title||"—").replace(/</g,"&lt;")}</b>
+        <span>${fmtDate(m.published_at)} · ${m.photos} ${t("gal-photos")} · ${m.flights} ${t("gal-flights")}</span>
+      </div>
+    </a>`).join("");
+}
+fetch(`${API_BASE}/recent?limit=12`)
+  .then(r=>r.json())
+  .then(j=>{
+    galleryData = j.maps || [];
+    renderGallery();
+    if (galleryData.length){
+      const d = document.getElementById("demo-link");
+      d.href = `viewer.html?token=${galleryData[0].view_token}`;
+      d.style.display = "";
+    }
+  })
+  .catch(()=>{ galleryData = []; renderGallery(); });
+
+applyI18n();
+</script>
+</body>
+</html>
