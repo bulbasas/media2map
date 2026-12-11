@@ -4,6 +4,10 @@ Turn DJI drone footage into an interactive shareable map — flight tracks from 
 geotagged photos with camera FOV cones, KML overlays, and YouTube video synchronized with the
 drone's position on the map.
 
+![Media2Map viewer — a demo flight over lake Talkša, photo markers and the layer panel](docs/screenshot.png)
+
+*The screenshot shows a made-up demo flight. Map data © OpenStreetMap contributors.*
+
 All media processing (EXIF/XMP parsing, SRT parsing, thumbnail generation) happens **in the
 browser**. The backend is a single **zero-dependency Node.js file** (`src/server.js`) — no npm
 install, no database server, no cloud. Data lives on your own disk.
