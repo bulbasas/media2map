@@ -238,8 +238,8 @@ html, body { width: 100%; height: 100%; background: #0d0d0d; font-family: system
   </div>
   <div class="lp-section">
     <div class="lp-title" id="t-base">Pagrindas</div>
-    <div class="lp-row"><input type="radio" name="basemap" id="rb-osm"><label for="rb-osm">OpenStreetMap</label></div>
-    <div class="lp-row"><input type="radio" name="basemap" id="rb-orto" checked><label for="rb-orto">Ortofoto (maps.lt)</label></div>
+    <div class="lp-row"><input type="radio" name="basemap" id="rb-osm" checked><label for="rb-osm">OpenStreetMap</label></div>
+    <div class="lp-row"><input type="radio" name="basemap" id="rb-orto"><label for="rb-orto">Ortofoto (maps.lt)</label></div>
   </div>
   <div class="lp-section">
     <div class="lp-title" id="t-layers">Sluoksniai</div>
@@ -328,15 +328,32 @@ applyI18n();
 // ─────────────────────────────────────────────────────────────────────────────
 //  Basemaps
 // ─────────────────────────────────────────────────────────────────────────────
-const osmTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-});
-const ortoTiles = L.tileLayer(
-  'https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859',
-  { maxNativeZoom: 19, maxZoom: 22, attribution: '© maps.lt ortofoto' }
-);
+// OpenStreetMap is the default; the maps.lt orthophoto is an opt-in choice (check its terms before relying on it).
+const OSM_URL  = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_OPTS = { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' };
+const ORTO_URL = 'https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859';
+const ORTO_OPTS = { maxNativeZoom: 19, maxZoom: 22, attribution: '© maps.lt ortofoto' };
+const tilesFor = kind => kind === 'orto' ? L.tileLayer(ORTO_URL, ORTO_OPTS) : L.tileLayer(OSM_URL, OSM_OPTS);
+
+const osmTiles  = tilesFor('osm');
+const ortoTiles = tilesFor('orto');
 const map = L.map('map', { zoomControl: true });
-ortoTiles.addTo(map);
+osmTiles.addTo(map);
+
+// The mini maps follow the base map chosen in the layers panel.
+let baseKind = 'osm';
+const miniBases = new Map(); // mini map -> its tile layer
+function addMiniBase(m) {
+  m.attributionControl.setPrefix(false);
+  miniBases.set(m, tilesFor(baseKind).addTo(m));
+}
+function setBase(kind) {
+  baseKind = kind;
+  if (kind === 'orto') { osmTiles.remove(); ortoTiles.addTo(map); }
+  else                 { ortoTiles.remove(); osmTiles.addTo(map); }
+  document.getElementById(kind === 'orto' ? 'rb-orto' : 'rb-osm').checked = true;
+  [...miniBases.keys()].forEach(m => { miniBases.get(m).remove(); miniBases.set(m, tilesFor(kind).addTo(m)); });
+}
 
 map.createPane('routesPane');
 map.getPane('routesPane').style.zIndex = 620; // above markerPane (600), below tooltips (650)
@@ -352,8 +369,8 @@ L.control.polylineMeasure({
   measureControlTitleOn:  T('measureOn'),
 }).addTo(map);
 
-document.getElementById('rb-osm').addEventListener('change',  () => { ortoTiles.remove();  osmTiles.addTo(map); });
-document.getElementById('rb-orto').addEventListener('change', () => { osmTiles.remove();   ortoTiles.addTo(map); });
+document.getElementById('rb-osm').addEventListener('change',  () => setBase('osm'));
+document.getElementById('rb-orto').addEventListener('change', () => setBase('orto'));
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Layer groups
@@ -599,9 +616,9 @@ function initLbMiniMap() {
   if (lbMiniMap) return;
   lbMiniMap = L.map('lb-mini-map', {
     zoomControl:true, dragging:false, scrollWheelZoom:true,
-    doubleClickZoom:true, attributionControl:false, keyboard:false,
+    doubleClickZoom:true, keyboard:false,
   });
-  L.tileLayer('https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859',{maxNativeZoom:19,maxZoom:22}).addTo(lbMiniMap);
+  addMiniBase(lbMiniMap);
   addKmlToLbMiniMap();
   makeResizable(document.getElementById('lb-mini-map-wrap'), () => lbMiniMap);
 }
@@ -631,9 +648,9 @@ function initMiniMap() {
   if (miniMap) return;
   miniMap = L.map('mini-map', {
     zoomControl:true, dragging:false, scrollWheelZoom:true,
-    doubleClickZoom:true, attributionControl:false, keyboard:false,
+    doubleClickZoom:true, keyboard:false,
   });
-  L.tileLayer('https://beta.maps.lt/arcgis-maps/rest/services/Basemaps/maps_ortofoto_wmerc/MapServer/tile/{z}/{y}/{x}?v=1603438058859',{maxNativeZoom:19,maxZoom:22}).addTo(miniMap);
+  addMiniBase(miniMap);
   miniDroneMarker = L.marker([0,0],{icon:miniDroneIcon(0),zIndexOffset:1000,interactive:false});
   addKmlToMiniMap();
   makeResizable(document.getElementById('mini-map-wrap'), () => miniMap);
@@ -691,7 +708,7 @@ function updateUrl(forceT) {
   p.set('lat', c.lat.toFixed(5));
   p.set('lng', c.lng.toFixed(5));
   p.set('z',   map.getZoom());
-  if (document.getElementById('rb-osm').checked) p.set('base', 'osm');
+  if (baseKind === 'orto') p.set('base', 'orto');
   if (activeRouteName) {
     p.set('v', activeRouteName);
     try {
@@ -1001,10 +1018,7 @@ fetch(`${M2M_FN}/map?token=${encodeURIComponent(M2M_TOKEN)}`)
   } else {
     map.setView([55.9,23.3], 13);
   }
-  if (qp.get('base') === 'osm') {
-    ortoTiles.remove(); osmTiles.addTo(map);
-    document.getElementById('rb-osm').checked = true;
-  }
+  if (qp.get('base') === 'orto') setBase('orto');
   if (qp.has('v')) {
     const vName = qp.get('v');
     const vSec  = parseFloat(qp.get('t') || '0');
